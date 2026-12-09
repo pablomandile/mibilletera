@@ -34,7 +34,20 @@ class UserFactory extends Factory
             // frenaría a todos los usuarios de prueba.
             'terminos_version' => config('legales.version'),
             'terminos_aceptados_en' => now(),
+            // Aprobada por un admin: si no, el middleware CuentaAprobada
+            // frenaría a todos los usuarios de prueba.
+            'approved_at' => now(),
         ];
+    }
+
+    /**
+     * Una cuenta recién dada de alta, que todavía no autorizó ningún admin.
+     */
+    public function pendiente(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'approved_at' => null,
+        ]);
     }
 
     /**

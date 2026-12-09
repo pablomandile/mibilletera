@@ -59,6 +59,7 @@ class DemoSeeder extends Seeder
             'default_currency' => 'ARS',
             'terminos_version' => config('legales.version'),
             'terminos_aceptados_en' => now(),
+            'approved_at' => now(),
         ]);
 
         $categories = $this->user->categories()->get(['id', 'name', 'type']);

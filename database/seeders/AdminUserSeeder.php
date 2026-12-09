@@ -23,6 +23,7 @@ class AdminUserSeeder extends Seeder
         }
 
         $admin->role = User::ROLE_ADMIN;
+        $admin->approved_at ??= now();
         $admin->save();
     }
 }

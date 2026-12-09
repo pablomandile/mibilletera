@@ -10,6 +10,10 @@ Reglas de dominio implementadas en el proyecto. Para el diseño técnico ver [AR
 - El rol **no** es asignable por asignación masiva (`role` fuera de `$fillable`): nadie puede auto-otorgarse `admin` desde el registro. Solo se cambia desde el panel de administración.
 - Solo un **admin** puede acceder a `/admin/users` y **reasignar roles** (User ↔ Admin).
 - Un admin **no puede quitarse a sí mismo** el rol de administrador (evita quedar sin acceso).
+- **Autorización de cuentas nuevas:** toda cuenta nueva (registro por email o Google) queda **pendiente** (`approved_at` null) y no puede usar la app hasta que un admin la **apruebe** en `/admin/users`. Mientras tanto el middleware `CuentaAprobada` la manda a `/cuenta/pendiente`, donde solo puede salir, descargar sus datos o eliminar la cuenta. Las cuentas que ya existían al agregar esto quedaron aprobadas.
+  - Cada admin recibe una alerta en la campanita cuando alguien se registra, y en Ajustes ve cuántas cuentas esperan.
+  - Un admin puede **rechazar** una cuenta pendiente (se borra) o **suspender** el acceso de una aprobada (vuelve a pendiente, sus datos quedan). Una cuenta en uso no se rechaza: se suspende.
+  - Un **admin** está siempre aprobado y no se le puede suspender el acceso; hacer admin a alguien lo aprueba.
 - El usuario admin inicial se crea por seeder: `admin@mibilletera.test` / `admin1234` (cambiar en producción).
 
 ## 2. Datos iniciales de cada usuario

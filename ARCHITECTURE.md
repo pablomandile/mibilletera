@@ -40,6 +40,7 @@ app/
 │   ├── Controllers/                        # uno por dominio (ver §5)
 │   └── Middleware/
 │       ├── HandleInertiaRequests.php       # props compartidas (auth, flash, notifications)
+│       ├── CuentaAprobada.php              # cuentas sin aprobar → /cuenta/pendiente
 │       └── EnsureUserIsAdmin.php           # alias 'admin'
 └── Models/                                 # Eloquent (ver §4)
 
@@ -85,7 +86,7 @@ Todas las entidades de usuario cuelgan de `users` (relaciones `hasMany`) y se bo
 
 | Tabla | Columnas clave | Notas |
 |-------|----------------|-------|
-| **users** | `role` (default `user`), `google_id`, `avatar`, `password` (nullable), `default_currency` (ARS), `locale`, `timezone`, `month_start_day`, `theme` | `role` **no** es `fillable` (anti escalada). `#[ObservedBy(UserObserver)]`. |
+| **users** | `role` (default `user`), `approved_at` (null = pendiente de aprobación), `google_id`, `avatar`, `password` (nullable), `default_currency` (ARS), `locale`, `timezone`, `month_start_day`, `theme` | `role` **no** es `fillable` (anti escalada). `#[ObservedBy(UserObserver)]`. |
 | **currencies** | `code` (PK, ISO 4217), `name`, `symbol`, `decimal_places` | Datos de referencia (ARS, USD, EUR, BRL). |
 | **accounts** | `user_id`, `name`, `type`, `currency_code`, `initial_balance`, `color`, `icon`, `is_archived`, `sort_order` | Saldo se **calcula** (no se persiste). |
 | **categories** | `user_id`, `parent_id` (subcategoría), `type` (expense/income), `name`, `icon_type` (preset/image), `icon_value`, `color`, `is_system` | Íconos Tabler o imagen en disco `public`. |
@@ -120,7 +121,7 @@ Todas las entidades de usuario cuelgan de `users` (relaciones `hasMany`) y se bo
 | `NotificationController` | Marcar alertas leídas / borrar. |
 | `PreferencesController` | Moneda predeterminada / tema. |
 | `HerramientasController` | Calculadoras (Descuento con tope, Rendimiento de tu cuenta). Las cuentas están en `resources/js/calc`; el server pasa las cuentas en ARS y la inflación del último mes (`App\Services\InflacionMensual`, desde `GET /api/indices/ipc` de CalculAR, cacheada 12 h; si falla, null por 1 h). |
-| `AdminUserController` | (admin) listar usuarios / cambiar rol. |
+| `AdminUserController` | (admin) listar usuarios / cambiar rol / aprobar, suspender o rechazar cuentas. |
 | `Auth/GoogleController` | Flujo OAuth de Google. |
 
 ---

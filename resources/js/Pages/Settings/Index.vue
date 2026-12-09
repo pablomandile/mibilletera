@@ -25,6 +25,7 @@ const props = defineProps({
 const page = usePage();
 const user = computed(() => page.props.auth?.user ?? {});
 const isAdmin = computed(() => user.value.role === 'admin');
+const pendingUsers = computed(() => page.props.pendingUsers ?? 0);
 // La elegida sin conexión manda hasta que se sincronice.
 const currentCurrency = computed(() => pendingPreference('default_currency') ?? user.value.default_currency ?? 'ARS');
 
@@ -232,6 +233,9 @@ const logout = async () => {
                     <Link href="/admin/users" class="flex items-center gap-3 px-4 py-3.5 hover:bg-surface-50 dark:hover:bg-surface-800 transition-colors">
                         <span class="grid place-items-center h-9 w-9 rounded-lg bg-primary/10 text-primary"><IconShieldCheck :size="20" :stroke="1.8" /></span>
                         <span class="flex-1 text-sm font-medium">Usuarios y roles</span>
+                        <span v-if="pendingUsers" class="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">
+                            {{ pendingUsers }} {{ pendingUsers === 1 ? 'pendiente' : 'pendientes' }}
+                        </span>
                         <IconChevronRight :size="18" class="text-surface-400" />
                     </Link>
                 </div>

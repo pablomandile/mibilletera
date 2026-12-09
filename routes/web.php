@@ -7,6 +7,7 @@ use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ChartsController;
 use App\Http\Controllers\CotizacionController;
+use App\Http\Controllers\CuentaPendienteController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DollarSettingsController;
 use App\Http\Controllers\ExportController;
@@ -43,6 +44,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/terminos/aceptar', [LegalesController::class, 'aceptar'])->name('terminos.aceptar');
     Route::post('/terminos/aceptar', [LegalesController::class, 'guardarAceptacion'])->name('terminos.aceptar.store');
     Route::get('/exportacion/datos', ExportController::class)->name('exportacion.datos');
+    // La espera de una cuenta que ningún admin autorizó (middleware CuentaAprobada).
+    Route::get('/cuenta/pendiente', CuentaPendienteController::class)->name('cuenta.pendiente');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -123,6 +126,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('admin')->group(function () {
         Route::get('/admin/users', [AdminUserController::class, 'index'])->name('admin.users.index');
         Route::patch('/admin/users/{user}/role', [AdminUserController::class, 'updateRole'])->name('admin.users.role');
+        Route::post('/admin/users/{user}/approve', [AdminUserController::class, 'approve'])->name('admin.users.approve');
+        Route::post('/admin/users/{user}/revoke', [AdminUserController::class, 'revoke'])->name('admin.users.revoke');
+        Route::delete('/admin/users/{user}', [AdminUserController::class, 'reject'])->name('admin.users.reject');
         // La API de cotización del dólar es una sola para toda la app.
         Route::put('/settings/dollar/api', [DollarSettingsController::class, 'updateApi'])->name('settings.dollar.api');
     });

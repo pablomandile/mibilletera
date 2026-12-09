@@ -62,6 +62,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'month_start_day' => 'integer',
             'terminos_aceptados_en' => 'datetime',
+            'approved_at' => 'datetime',
         ];
     }
 
@@ -86,6 +87,29 @@ class User extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->role === self::ROLE_ADMIN;
+    }
+
+    /**
+     * Si puede usar la app. Las cuentas nuevas esperan a que un admin las
+     * autorice; un admin siempre está aprobado (si no, nadie podría aprobar).
+     */
+    public function isApproved(): bool
+    {
+        return $this->isAdmin() || $this->approved_at !== null;
+    }
+
+    /**
+     * `approved_at` va con forceFill: no es un campo que un formulario pueda
+     * mandar, igual que `role`.
+     */
+    public function approve(): void
+    {
+        $this->forceFill(['approved_at' => $this->approved_at ?? now()])->save();
+    }
+
+    public function revokeApproval(): void
+    {
+        $this->forceFill(['approved_at' => null])->save();
     }
 
     public function accounts(): HasMany

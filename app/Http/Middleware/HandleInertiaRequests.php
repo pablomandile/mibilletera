@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -76,6 +77,10 @@ class HandleInertiaRequests extends Middleware
             'demo' => config('demo.enabled')
                 ? ['email' => config('demo.email'), 'password' => config('demo.password')]
                 : null,
+            // Cuentas esperando aprobación: el número junto a «Usuarios» en Ajustes.
+            'pendingUsers' => fn () => $request->user()?->isAdmin()
+                ? User::whereNull('approved_at')->where('role', '<>', User::ROLE_ADMIN)->count()
+                : 0,
             'notifications' => function () use ($request) {
                 $user = $request->user();
                 if (! $user) {
