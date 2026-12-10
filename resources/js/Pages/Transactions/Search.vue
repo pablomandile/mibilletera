@@ -6,10 +6,16 @@ import TransactionDetail from '@/Components/TransactionDetail.vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { mutate } from '@/offline/mutate';
 import { openTransactionEdit } from '@/offline/pages';
-import { IconSearch, IconX } from '@tabler/icons-vue';
+import { formatMoney } from '@/money';
+import { IconSearch, IconX, IconAdjustmentsHorizontal, IconChevronDown } from '@tabler/icons-vue';
 
 const props = defineProps({
     query: { type: String, default: '' },
+    month: { type: String, default: null },
+    category: { type: String, default: null },
+    months: { type: Array, default: () => [] },
+    categories: { type: Array, default: () => [] },
+    totals: { type: Object, default: null },
     transactions: { type: Array, default: () => [] },
     truncated: { type: Boolean, default: false },
     baseSymbol: { type: String, default: '$' },
@@ -21,9 +27,32 @@ const term = ref(props.query);
 const input = ref(null);
 let timer = null;
 
+// ---- Opciones avanzadas: mes y categoría. Se combinan con el texto. ----
+const month = ref(props.month ?? '');
+const category = ref(props.category ?? '');
+const advancedOpen = ref(Boolean(props.month || props.category));
+const hasFilters = computed(() => Boolean(props.month || props.category));
+const active = computed(() => Boolean(props.query || hasFilters.value));
+
+const MONTHS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const monthLabel = (ym) => `${MONTHS_LONG[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+const byType = computed(() => ({
+    expense: props.categories.filter((c) => c.type === 'expense'),
+    income: props.categories.filter((c) => c.type === 'income'),
+}));
+const categoryLabel = computed(() => {
+    if (props.category === 'none') return 'sin categoría';
+    const c = props.categories.find((c) => String(c.id) === String(props.category));
+    return c ? `en ${c.name}` : '';
+});
+
 const search = () => {
     clearTimeout(timer);
-    router.get(route('transactions.search'), term.value.trim() ? { q: term.value.trim() } : {}, {
+    const params = {};
+    if (term.value.trim()) params.q = term.value.trim();
+    if (month.value) params.month = month.value;
+    if (category.value) params.category = category.value;
+    router.get(route('transactions.search'), params, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -35,6 +64,12 @@ watch(term, (value) => {
     if (value.trim() === props.query) return;
     timer = setTimeout(search, 350);
 });
+watch([month, category], search);
+
+const clearFilters = () => {
+    month.value = '';
+    category.value = '';
+};
 
 const clear = () => {
     term.value = '';
@@ -70,6 +105,15 @@ const countLabel = computed(() => {
     if (props.truncated) return `Mostrando los ${n} más recientes`;
     return n === 1 ? '1 movimiento' : `${n} movimientos`;
 });
+
+// Qué se buscó, para el cartel de «no hay resultados».
+const searchedLabel = computed(() =>
+    [props.query ? `con «${props.query}» en la nota` : '', categoryLabel.value, props.month ? `en ${monthLabel(props.month)}` : '']
+        .filter(Boolean)
+        .join(', ')
+);
+
+const selectClass = 'w-full rounded-xl border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 text-sm focus:border-primary focus:ring-primary';
 
 // ---- Ficha de detalle + borrado ----
 const selectedTransaction = ref(null);
@@ -123,14 +167,66 @@ const editTransaction = (row) => openTransactionEdit(row, page.version);
                 </button>
             </form>
 
-            <p v-if="query && groups.length" class="px-1 text-xs text-surface-500">{{ countLabel }}</p>
+            <div class="rounded-2xl bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800">
+                <button
+                    type="button"
+                    class="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-surface-600 dark:text-surface-300"
+                    :aria-expanded="advancedOpen"
+                    aria-controls="busqueda-avanzada"
+                    @click="advancedOpen = !advancedOpen"
+                >
+                    <IconAdjustmentsHorizontal :size="18" class="text-surface-400" />
+                    <span class="font-medium">Opciones avanzadas</span>
+                    <span v-if="hasFilters" class="rounded-full bg-primary/15 px-2 py-0.5 text-2xs font-semibold text-primary">{{ (month ? 1 : 0) + (category ? 1 : 0) }}</span>
+                    <IconChevronDown :size="18" class="ml-auto text-surface-400 transition-transform" :class="{ 'rotate-180': advancedOpen }" />
+                </button>
 
-            <div v-if="!query" class="rounded-2xl bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 p-10 text-center">
-                <p class="text-surface-500">Escribí una palabra de la nota para encontrar ingresos y gastos de cualquier fecha.</p>
+                <div v-show="advancedOpen" id="busqueda-avanzada" class="grid gap-3 border-t border-surface-100 dark:border-surface-800 px-4 py-3 sm:grid-cols-2">
+                    <label class="block space-y-1">
+                        <span class="text-xs font-medium text-surface-500">Mes</span>
+                        <select v-model="month" :class="selectClass">
+                            <option value="">Cualquier mes</option>
+                            <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
+                        </select>
+                    </label>
+                    <label class="block space-y-1">
+                        <span class="text-xs font-medium text-surface-500">Categoría</span>
+                        <select v-model="category" :class="selectClass">
+                            <option value="">Cualquier categoría</option>
+                            <option value="none">Sin categoría</option>
+                            <optgroup v-if="byType.expense.length" label="Gastos">
+                                <option v-for="c in byType.expense" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
+                            </optgroup>
+                            <optgroup v-if="byType.income.length" label="Ingresos">
+                                <option v-for="c in byType.income" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
+                            </optgroup>
+                        </select>
+                    </label>
+                    <button
+                        v-if="month || category"
+                        type="button"
+                        class="justify-self-start text-xs font-semibold text-primary sm:col-span-2"
+                        @click="clearFilters"
+                    >
+                        Quitar filtros
+                    </button>
+                </div>
+            </div>
+
+            <p v-if="active && groups.length" class="px-1 text-xs text-surface-500">
+                {{ countLabel }}
+                <template v-if="totals">
+                    <template v-if="totals.expense"> · <span class="font-semibold text-rose-500">− {{ formatMoney(totals.expense, baseSymbol) }}</span></template>
+                    <template v-if="totals.income"> · <span class="font-semibold text-emerald-500">+ {{ formatMoney(totals.income, baseSymbol) }}</span></template>
+                </template>
+            </p>
+
+            <div v-if="!active" class="rounded-2xl bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 p-10 text-center">
+                <p class="text-surface-500">Escribí una palabra de la nota, o elegí un mes o una categoría en las opciones avanzadas, para encontrar ingresos y gastos de cualquier fecha.</p>
             </div>
 
             <div v-else-if="!groups.length" class="rounded-2xl bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 p-10 text-center">
-                <p class="text-surface-500 break-words">No hay ingresos ni gastos con «{{ query }}» en la nota.</p>
+                <p class="text-surface-500 break-words">No hay ingresos ni gastos {{ searchedLabel }}.</p>
             </div>
 
             <div v-for="group in groups" :key="group.date" class="rounded-2xl bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 overflow-hidden">

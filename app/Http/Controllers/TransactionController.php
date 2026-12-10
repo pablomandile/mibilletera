@@ -8,6 +8,7 @@ use App\Models\Currency;
 use App\Models\Transaction;
 use App\Services\DollarRates;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
@@ -90,40 +91,96 @@ class TransactionController extends Controller
     /**
      * Buscar ingresos y gastos por la nota, en todas las fechas.
      */
+    /**
+     * Buscar ingresos y gastos de cualquier fecha: por texto en la nota y, en
+     * las opciones avanzadas, por mes y por categoría (o «sin categoría»). Los
+     * filtros se combinan; con alguno basta para buscar.
+     */
     public function search(Request $request)
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
 
         $query = trim((string) $request->query('q', ''));
+        $month = (string) $request->query('month', '');
+        $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) ? $month : null;
+
+        $categories = $user->categories()
+            ->whereNull('parent_id')
+            ->orderBy('sort_order')
+            ->get(['id', 'type', 'name']);
+
+        // Una categoría ajena o inexistente se ignora, igual que un mes mal escrito.
+        $category = (string) $request->query('category', '');
+        if ($category !== 'none' && ! $categories->contains('id', (int) $category)) {
+            $category = null;
+        }
+
         $limit = 200;
         $results = collect();
+        $totals = null;
 
-        if ($query !== '') {
-            // % y _ son comodines de LIKE: si los escribe el usuario, se buscan literales.
-            // Escape con '!' y no con '\': SQLite no tiene escape por defecto y MySQL
-            // interpreta la barra dentro del literal, así que '\' no sirve en los dos.
-            $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query).'%';
+        if ($query !== '' || $month !== null || $category !== null) {
+            $filtered = $user->transactions()->whereIn('type', ['income', 'expense']);
 
-            $results = $user->transactions()
+            if ($query !== '') {
+                // % y _ son comodines de LIKE: si los escribe el usuario, se buscan literales.
+                // Escape con '!' y no con '\': SQLite no tiene escape por defecto y MySQL
+                // interpreta la barra dentro del literal, así que '\' no sirve en los dos.
+                $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $query).'%';
+                $filtered->whereRaw("note like ? escape '!'", [$like]);
+            }
+            if ($month !== null) {
+                $start = Carbon::createFromFormat('!Y-m', $month)->startOfMonth();
+                $filtered->whereBetween('transaction_date', [$start, $start->copy()->endOfMonth()]);
+            }
+            if ($category === 'none') {
+                $filtered->whereNull('category_id');
+            } elseif ($category !== null) {
+                // Con sus subcategorías, si tuviera.
+                $filtered->where(fn ($q) => $q
+                    ->where('category_id', (int) $category)
+                    ->orWhereIn('category_id', $user->categories()->where('parent_id', (int) $category)->select('id')));
+            }
+
+            // Totales de todo lo encontrado (no solo de lo que se muestra), en la moneda base.
+            $sums = (clone $filtered)
+                ->selectRaw('type, sum(amount * exchange_rate) as total')
+                ->groupBy('type')
+                ->pluck('total', 'type');
+            $totals = ['income' => round((float) ($sums['income'] ?? 0), 2), 'expense' => round((float) ($sums['expense'] ?? 0), 2)];
+
+            $results = $filtered
                 ->with([
                     'category:id,name,icon_type,icon_value,color',
                     'account:id,name',
                     'toAccount:id,name',
                     'recurring:id,kind,is_active',
                 ])
-                ->whereIn('type', ['income', 'expense'])
-                ->whereRaw("note like ? escape '!'", [$like])
                 ->orderByDesc('transaction_date')
                 ->orderByDesc('id')
                 ->limit($limit + 1)
                 ->get();
         }
 
+        // Meses para elegir: desde el primer movimiento hasta hoy (o el último, si hay futuros).
+        $range = $user->transactions()->toBase()->selectRaw('min(transaction_date) as first, max(transaction_date) as last')->first();
+        $from = $range?->first ? Carbon::parse($range->first)->startOfMonth() : now()->startOfMonth();
+        $to = $range?->last ? max(Carbon::parse($range->last)->startOfMonth(), now()->startOfMonth()) : now()->startOfMonth();
+        $months = [];
+        for ($m = $to->copy(); $m->gte($from); $m->subMonth()) {
+            $months[] = $m->format('Y-m');
+        }
+
         $symbols = Currency::pluck('symbol', 'code');
 
         return Inertia::render('Transactions/Search', [
             'query' => $query,
+            'month' => $month,
+            'category' => $category,
+            'months' => $months,
+            'categories' => $categories,
+            'totals' => $totals,
             'transactions' => $results->take($limit)->map->toListItem()->values(),
             'truncated' => $results->count() > $limit,
             'baseSymbol' => $symbols[$user->default_currency] ?? '$',

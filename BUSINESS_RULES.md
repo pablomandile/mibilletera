@@ -136,3 +136,11 @@ Al crearse un usuario, automáticamente se generan (`SeedDefaultUserData` vía `
 - Los movimientos sin categoría cuentan en saldos y totales. En Inicio aparece un acceso «N movimientos sin categoría» que filtra el mes (`?type=uncategorized`); al editarlos se elige la categoría.
 - Los importes y las fechas se toman del archivo leído (guardado en la sesión entre la revisión y la confirmación), nunca de lo que manda el navegador. Las categorías elegidas tienen que ser del usuario y del tipo del movimiento.
 - Necesita conexión: no pasa por la cola sin conexión.
+
+## 14. Buscar
+
+- Busca **ingresos y gastos** de cualquier fecha (las transferencias no). Los filtros se **combinan** y con uno solo alcanza:
+  - **Texto**: contenido en la nota, sin distinguir mayúsculas (`%` y `_` se buscan literales).
+  - **Opciones avanzadas** — **Mes**: el mes calendario (del 1 al último día), elegido entre el del primer movimiento y el actual (o el último, si hay movimientos futuros). **Categoría**: una de primer nivel (con sus subcategorías) o **«Sin categoría»**.
+- Una categoría ajena o un mes mal escrito en la URL se ignoran.
+- Se muestran los **200 más recientes**; la cantidad y los **totales de gastos e ingresos** (en moneda base) son de todo lo encontrado.

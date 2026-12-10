@@ -17,7 +17,7 @@ class DashboardController extends Controller
 
         $month = $request->query('month');
         $date = $month
-            ? Carbon::createFromFormat('Y-m', $month)->startOfMonth()
+            ? Carbon::createFromFormat('!Y-m', $month)->startOfMonth()
             : now()->startOfMonth();
 
         $start = $date->copy()->startOfMonth();
