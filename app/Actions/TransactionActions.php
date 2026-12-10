@@ -3,6 +3,8 @@
 namespace App\Actions;
 
 use App\Models\Account;
+use App\Models\ImportedMovement;
+use App\Models\MerchantCategory;
 use App\Models\RecurringTransaction;
 use App\Models\Transaction;
 use App\Models\User;
@@ -104,6 +106,7 @@ class TransactionActions
                 : $wasFixed;
 
             $transaction->update($attributes);
+            $this->rememberMerchantCategory($user, $transaction);
 
             // Una cuota se corrige sola; la cantidad de cuotas no se edita.
             if ($transaction->installment_number) {
@@ -281,6 +284,26 @@ class TransactionActions
         return Transaction::where('recurring_transaction_id', $transaction->recurring_transaction_id)
             ->whereKeyNot($transaction->id)
             ->whereDate('transaction_date', '>', today());
+    }
+
+    /**
+     * Si el movimiento vino de un reporte importado con el nombre del comercio y
+     * se le cambió la categoría, se recuerda para la próxima importación.
+     */
+    private function rememberMerchantCategory(User $user, Transaction $transaction): void
+    {
+        if (! $transaction->wasChanged('category_id') || ! $transaction->category_id) {
+            return;
+        }
+
+        $comercio = ImportedMovement::where('user_id', $user->id)
+            ->where('transaction_id', $transaction->id)
+            ->whereNotNull('comercio')
+            ->value('comercio');
+
+        if ($comercio !== null) {
+            MerchantCategory::recordar($user, $transaction->type, $comercio, $transaction->category_id);
+        }
     }
 
     private function validateExpenseIncome(array $input, User $user): array

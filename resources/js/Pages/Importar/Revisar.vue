@@ -22,6 +22,9 @@ const porTipo = computed(() => ({
     income: props.categories.filter((c) => c.type === 'income'),
 }));
 
+const nombreCategoria = computed(() => Object.fromEntries(props.categories.map((c) => [c.id, c.name])));
+const hayComercios = props.filas.some((f) => f.comercio);
+
 const incluidas = computed(() => props.filas.filter((f) => elecciones[f.external_id].incluir));
 const sinCategoria = computed(() => incluidas.value.filter((f) => !elecciones[f.external_id].category_id).length);
 const total = (type) => incluidas.value.filter((f) => f.type === type).reduce((s, f) => s + f.amount, 0);
@@ -62,7 +65,8 @@ const selectClass = 'w-full rounded-lg border-surface-300 dark:border-surface-70
                     <template v-if="repetidas">{{ repetidas }} ya {{ repetidas === 1 ? 'estaba importado' : 'estaban importados' }} y se saltean.</template>
                 </p>
                 <p>Destildá los que no quieras cargar (por ejemplo, una transferencia desde otra cuenta tuya que ya cargaste): no se van a volver a ofrecer.</p>
-                <p v-if="!preguntar">Van a quedar sin categoría: en Inicio vas a ver cuáles te faltan asignar.</p>
+                <p v-if="!preguntar">Los que no tienen categoría van a quedar así: en Inicio vas a ver cuáles te faltan asignar.</p>
+                <p v-if="hayComercios">La categoría que le des a cada comercio se recuerda para la próxima vez.</p>
             </div>
 
             <p v-if="form.errors.filas" class="text-sm text-rose-500">{{ form.errors.filas }}</p>
@@ -90,6 +94,9 @@ const selectClass = 'w-full rounded-lg border-surface-300 dark:border-surface-70
                                     </p>
                                 </div>
                                 <p class="text-xs text-surface-500 break-words">{{ detalle(f) }}</p>
+                                <p v-if="!preguntar && elecciones[f.external_id].category_id" class="mt-1 text-xs font-medium text-primary break-words">
+                                    {{ nombreCategoria[elecciones[f.external_id].category_id] }}
+                                </p>
                                 <select
                                     v-if="preguntar"
                                     v-model="elecciones[f.external_id].category_id"
@@ -110,13 +117,13 @@ const selectClass = 'w-full rounded-lg border-surface-300 dark:border-surface-70
             <!-- Pie con el resumen y las acciones: queda pegado abajo mientras se recorre la lista. -->
             <div id="pie-importacion" class="sticky bottom-20 md:bottom-4 z-10 rounded-2xl border border-surface-200 dark:border-surface-800 bg-white/95 dark:bg-surface-900/95 backdrop-blur shadow-lg px-4 py-3">
                 <div class="flex flex-wrap items-center gap-3">
-                    <p class="min-w-0 flex-1 text-xs text-surface-500">
+                    <p class="w-full sm:w-auto sm:flex-1 min-w-0 text-xs text-surface-500">
                         <span class="text-rose-500 font-semibold">− {{ formatMoney(total('expense'), '$') }}</span>
                         ·
                         <span class="text-emerald-500 font-semibold">+ {{ formatMoney(total('income'), '$') }}</span>
                         <template v-if="sinCategoria"> · {{ sinCategoria }} sin categoría</template>
                     </p>
-                    <button type="button" class="rounded-xl px-4 py-2.5 text-sm font-semibold text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800" @click="cancelar">Cancelar</button>
+                    <button type="button" class="ml-auto sm:ml-0 rounded-xl px-4 py-2.5 text-sm font-semibold text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800" @click="cancelar">Cancelar</button>
                     <button
                         type="button"
                         class="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-contrast disabled:opacity-50"

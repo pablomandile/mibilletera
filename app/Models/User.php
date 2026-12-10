@@ -156,4 +156,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(ImportedMovement::class);
     }
+
+    public function merchantCategories(): HasMany
+    {
+        return $this->hasMany(MerchantCategory::class);
+    }
 }

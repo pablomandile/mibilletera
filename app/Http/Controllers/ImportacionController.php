@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\MerchantCategory;
 use App\Services\Importacion\MercadoPagoCsv;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -104,11 +105,20 @@ class ImportacionController extends Controller
             ->orderBy('sort_order')
             ->get(['id', 'type', 'name', 'icon_type', 'icon_value', 'color']);
 
-        // Sugerencia para los rendimientos: la categoría de ingreso «Intereses», si existe.
+        // La categoría que la persona ya le dio a ese comercio se precarga siempre,
+        // pregunte o no; si ya no existe (o no es de primer nivel), no.
+        $vigentes = $categorias->pluck('id')->flip();
+        $recordadas = array_filter(
+            MerchantCategory::para($user, $lote['filas']),
+            fn ($id) => isset($vigentes[$id]),
+        );
+
+        // Sugerencia para los rendimientos al preguntar: la categoría de ingreso «Intereses», si existe.
         $intereses = $categorias->first(fn ($c) => $c->type === 'income' && mb_strtolower($c->name) === 'intereses');
 
         $filas = array_map(fn ($f) => $f + [
-            'category_id' => $lote['preguntar'] && $f['channel'] === 'rendimientos' ? $intereses?->id : null,
+            'category_id' => $recordadas[$f['external_id']]
+                ?? ($lote['preguntar'] && $f['channel'] === 'rendimientos' ? $intereses?->id : null),
         ], $lote['filas']);
 
         return Inertia::render('Importar/Revisar', [
@@ -116,7 +126,8 @@ class ImportacionController extends Controller
             'repetidas' => $lote['repetidas'],
             'preguntar' => $lote['preguntar'],
             'account' => Account::where('user_id', $user->id)->find($lote['account_id'], ['id', 'name']),
-            'categories' => $lote['preguntar'] ? $categorias : [],
+            // Sin preguntar, alcanzan las recordadas: para mostrar su nombre en la fila.
+            'categories' => $lote['preguntar'] ? $categorias : $categorias->whereIn('id', array_values($recordadas))->values(),
         ]);
     }
 
@@ -178,8 +189,14 @@ class ImportacionController extends Controller
                         $user->importedMovements()->create([
                             'source' => self::SOURCE,
                             'external_id' => $fila['external_id'],
+                            'comercio' => $fila['comercio'] ?? null,
                             'transaction_id' => $movimiento?->id,
                         ]);
+
+                        // La próxima vez, ese comercio viene con esta categoría.
+                        if ($movimiento && $categoria !== null && ($fila['comercio'] ?? null) !== null) {
+                            MerchantCategory::recordar($user, $fila['type'], $fila['comercio'], (int) $categoria);
+                        }
                     });
                 } catch (UniqueConstraintViolationException) {
                     // Ya importada (doble envío o dos pestañas): se saltea.

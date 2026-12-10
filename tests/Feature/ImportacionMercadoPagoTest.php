@@ -32,9 +32,12 @@ class ImportacionMercadoPagoTest extends TestCase
         '192538651664;available_money;SETTLEMENT;-5000.00;2026-11-30T17:09:31.000-03:00;0.00;2026-11-30T17:09:33.000-03:00;-5000.00;0.00;Mercado Pago;Wallet;2026-12-01T16:13:29.000-03:00',
     ];
 
-    private function csv(array $filas, bool $bom = false): UploadedFile
+    /** Reporte con la columna opcional del comercio. */
+    private const ENCABEZADO_COMERCIO = 'SOURCE_ID;PAYMENT_METHOD_TYPE;TRANSACTION_TYPE;TRANSACTION_DATE;REAL_AMOUNT;BUSINESS_UNIT;SUB_UNIT;STORE_NAME';
+
+    private function csv(array $filas, bool $bom = false, ?string $encabezado = null): UploadedFile
     {
-        $contenido = ($bom ? "\xEF\xBB\xBF" : '').self::ENCABEZADO."\n".implode("\n", $filas)."\n";
+        $contenido = ($bom ? "\xEF\xBB\xBF" : '').($encabezado ?? self::ENCABEZADO)."\n".implode("\n", $filas)."\n";
 
         return UploadedFile::fake()->createWithContent('settlement_v2-1-manual.csv', $contenido);
     }
@@ -53,10 +56,10 @@ class ImportacionMercadoPagoTest extends TestCase
     }
 
     /** Sube el archivo y confirma; $elecciones: external_id => [incluir, category_id]. */
-    private function importar(User $user, array $filas, bool $preguntar = false, array $elecciones = [])
+    private function importar(User $user, array $filas, bool $preguntar = false, array $elecciones = [], ?string $encabezado = null)
     {
         $this->actingAs($user)
-            ->post(route('importar.leer'), ['archivo' => $this->csv($filas), 'account_id' => $this->cuenta($user)->id, 'preguntar' => $preguntar ? 1 : 0])
+            ->post(route('importar.leer'), ['archivo' => $this->csv($filas, false, $encabezado), 'account_id' => $this->cuenta($user)->id, 'preguntar' => $preguntar ? 1 : 0])
             ->assertRedirect(route('importar.revisar'));
 
         $lote = session('importacion.mp');
@@ -298,6 +301,96 @@ class ImportacionMercadoPagoTest extends TestCase
 
         $datos = $this->get(route('exportacion.datos'))->json();
         $this->assertCount(3, $datos['operaciones_importadas']);
+        $this->assertSame([], $datos['categorias_de_comercios']);
+    }
+
+    /** Sube el archivo y devuelve las filas que ofrece la revisión. */
+    private function revisar(User $user, array $filas, bool $preguntar)
+    {
+        $this->actingAs($user)
+            ->post(route('importar.leer'), ['archivo' => $this->csv($filas, false, self::ENCABEZADO_COMERCIO), 'account_id' => $this->cuenta($user)->id, 'preguntar' => $preguntar ? 1 : 0])
+            ->assertRedirect(route('importar.revisar'));
+
+        $filas = null;
+        $this->get(route('importar.revisar'))->assertInertia(function (Assert $page) use (&$filas) {
+            $filas = collect($page->toArray()['props']['filas'])->keyBy('external_id');
+        });
+
+        return $filas;
+    }
+
+    public function test_recuerda_la_categoria_de_cada_comercio_para_la_proxima(): void
+    {
+        $user = $this->usuario();
+        $super = $user->categories()->where('type', 'expense')->first();
+        $ingreso = $user->categories()->where('type', 'income')->first();
+
+        $this->importar($user, [
+            '10;available_money;SETTLEMENT;2026-11-01T10:00:00.000-03:00;-5000.00;Mercado Pago;QR;CARREFOUR',
+            '11;available_money;SETTLEMENT;2026-11-01T11:00:00.000-03:00;-900.00;Mercado Pago;QR;Kiosco',
+        ], true, ['10:SETTLEMENT' => ['category_id' => $super->id]], self::ENCABEZADO_COMERCIO);
+
+        $this->assertDatabaseHas('merchant_categories', ['user_id' => $user->id, 'type' => 'expense', 'nombre' => 'carrefour', 'category_id' => $super->id]);
+        // Sin categoría elegida no se recuerda nada.
+        $this->assertDatabaseCount('merchant_categories', 1);
+
+        $nuevas = [
+            '20;available_money;SETTLEMENT;2026-11-20T10:00:00.000-03:00;-7000.00;Mercado Pago;QR; Carrefour ',
+            '21;bank_transfer;SETTLEMENT;2026-11-20T11:00:00.000-03:00;3000.00;;;Carrefour',
+            '22;available_money;SETTLEMENT;2026-11-20T12:00:00.000-03:00;-100.00;Mercado Pago;QR;Kiosco',
+        ];
+
+        // Preguntando: viene precargada (mismo nombre, otra forma de escribirlo).
+        $filas = $this->revisar($user, $nuevas, true);
+        $this->assertSame($super->id, $filas['20:SETTLEMENT']['category_id']);
+        // Un ingreso con el mismo nombre no toma la categoría de gasto.
+        $this->assertNull($filas['21:SETTLEMENT']['category_id']);
+        $this->assertNull($filas['22:SETTLEMENT']['category_id']);
+        $this->delete(route('importar.cancelar'));
+
+        // Sin preguntar también se aplica, y se importa con esa categoría.
+        $filas = $this->revisar($user, $nuevas, false);
+        $this->assertSame($super->id, $filas['20:SETTLEMENT']['category_id']);
+        $this->delete(route('importar.cancelar'));
+
+        $this->importar($user, $nuevas, false, [
+            '20:SETTLEMENT' => ['category_id' => $super->id],
+            '21:SETTLEMENT' => ['category_id' => $ingreso->id],
+        ], self::ENCABEZADO_COMERCIO);
+
+        $this->assertSame($super->id, $user->transactions()->where('note', 'like', '%op. 20')->value('category_id'));
+        $this->assertDatabaseHas('merchant_categories', ['type' => 'income', 'nombre' => 'carrefour', 'category_id' => $ingreso->id]);
+    }
+
+    public function test_asignar_la_categoria_despues_tambien_se_recuerda(): void
+    {
+        $user = $this->usuario();
+        $this->importar($user, [
+            '30;available_money;SETTLEMENT;2026-11-01T10:00:00.000-03:00;-5000.00;Mercado Pago;QR;Farmacity',
+        ], false, [], self::ENCABEZADO_COMERCIO);
+
+        $movimiento = $user->transactions()->sole();
+        $this->assertNull($movimiento->category_id);
+        $this->assertSame('Farmacity', $user->importedMovements()->value('comercio'));
+
+        $salud = $user->categories()->where('type', 'expense')->skip(1)->first();
+        $this->post(route('transactions.update', $movimiento->id), [
+            'type' => 'expense',
+            'amount' => 5000,
+            'account_id' => $movimiento->account_id,
+            'category_id' => $salud->id,
+            'note' => $movimiento->note,
+            'transaction_date' => '2026-11-01',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('merchant_categories', ['user_id' => $user->id, 'type' => 'expense', 'nombre' => 'farmacity', 'category_id' => $salud->id]);
+
+        $filas = $this->revisar($user, ['31;available_money;SETTLEMENT;2026-11-25T10:00:00.000-03:00;-2000.00;Mercado Pago;QR;FARMACITY'], false);
+        $this->assertSame($salud->id, $filas['31:SETTLEMENT']['category_id']);
+
+        // Si la categoría se borra, el recuerdo se va con ella.
+        $salud->delete();
+        $this->assertDatabaseCount('merchant_categories', 0);
     }
 
     public function test_un_archivo_sin_filas_se_rechaza(): void

@@ -32,6 +32,7 @@ class ExportController extends Controller
             'recordatorios' => $user->reminders()->get()->toArray(),
             'alertas' => $user->alerts()->get()->toArray(),
             'operaciones_importadas' => $user->importedMovements()->get()->toArray(),
+            'categorias_de_comercios' => $user->merchantCategories()->get()->toArray(),
         ];
 
         return response()->json($datos, 200, [

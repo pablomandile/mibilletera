@@ -95,7 +95,8 @@ Todas las entidades de usuario cuelgan de `users` (relaciones `hasMany`) y se bo
 | **recurring_transactions** | campos de transacción + `frequency`, `interval`, `next_run_date`, `end_date`, `last_generated_at`, `is_active` | Plantilla que genera transacciones. |
 | **reminders** | `user_id`, `title`, `time`, `days` (JSON), `enabled` | `days` vacío = todos los días. |
 | **alerts** | `user_id`, `reminder_id`, `title`, `body`, `read_at` | Notificaciones de la campanita. |
-| **imported_movements** | `user_id`, `source` (`mercadopago`), `external_id`, `transaction_id` (null = omitido o borrado) | Registro de lo ya importado; único por `(user_id, source, external_id)`. Ver BUSINESS_RULES §13. |
+| **imported_movements** | `user_id`, `source` (`mercadopago`), `external_id`, `comercio` (si el reporte lo trae), `transaction_id` (null = omitido o borrado) | Registro de lo ya importado; único por `(user_id, source, external_id)`. Ver BUSINESS_RULES §13. |
+| **merchant_categories** | `user_id`, `type`, `nombre` (normalizado), `category_id` | La categoría recordada de cada comercio importado; única por `(user_id, type, nombre)`. La aprenden `ImportacionController::confirmar` y `TransactionActions::update`. |
 
 **Relaciones (Eloquent):** `User hasMany` → accounts, categories, transactions, budgets, recurringTransactions, reminders, alerts. `Category` self-ref (`parent`/`children`). `Transaction belongsTo` account, toAccount, category. `Account belongsTo` currency.
 
