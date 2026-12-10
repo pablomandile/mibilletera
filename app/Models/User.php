@@ -151,4 +151,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(Alert::class);
     }
+
+    public function importedMovements(): HasMany
+    {
+        return $this->hasMany(ImportedMovement::class);
+    }
 }

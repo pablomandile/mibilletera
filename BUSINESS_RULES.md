@@ -46,7 +46,7 @@ Al crearse un usuario, automáticamente se generan (`SeedDefaultUserData` vía `
 ## 5. Transacciones (gasto / ingreso)
 
 - Una transacción es de tipo **gasto**, **ingreso** o **transferencia**.
-- Gasto e ingreso requieren: **monto > 0**, una **cuenta** y una **categoría** (ambas del usuario).
+- Gasto e ingreso requieren: **monto > 0**, una **cuenta** y una **categoría** (ambas del usuario). La única excepción son los **importados** (§13), que pueden quedar sin categoría hasta que se la asigne; al editarlos hay que elegirla.
 - El **monto** se ingresa con una calculadora que admite operaciones (`+ − × ÷`) evaluadas **de izquierda a derecha**.
 - **Moneda**: en una cuenta en la moneda base se elige **pesos o dólares** (pesos ya elegido; p. ej. una compra en dólares con la tarjeta). En una cuenta en otra moneda (p. ej. «Ahorro en dólares»), el movimiento va en la moneda de la cuenta.
 - Se puede adjuntar **nota**, **foto** (imagen ≤ 5 MB) y **fecha** (por defecto hoy).
@@ -118,3 +118,18 @@ Al crearse un usuario, automáticamente se generan (`SeedDefaultUserData` vía `
 - Acceso por **email/contraseña** o **Google**. Los usuarios de Google no tienen contraseña local (se generan una aleatoria) y quedan con email verificado.
 - La verificación de email **no es obligatoria** (el registro entra directo a la app).
 - Toda la información está **aislada por usuario**: cada quien solo ve y modifica sus propias cuentas, categorías, transacciones, presupuestos, recurrentes, recordatorios y notificaciones. Las operaciones sobre recursos ajenos responden **403**.
+
+## 13. Importar desde Mercado Pago
+
+- Se sube el **reporte de liquidaciones** de Mercado Pago (`settlement_…csv`, separado por `;`) y se elige la **cuenta** donde se cargan, que tiene que estar en **ARS**. El archivo se lee en memoria y se descarta: no se guarda.
+- Cada operación pasa a un movimiento:
+  - **Importe**: `REAL_AMOUNT`, que ya incluye la comisión (una compra de 16.800 con 450 de comisión queda en 17.250). **Negativo = gasto, positivo = ingreso.**
+  - **Fecha**: `TRANSACTION_DATE` (cuándo se hizo la operación), en la zona horaria de la persona.
+  - **Nota**: el canal («Pago con QR», «Compra en Mercado Libre», «Transferencia recibida», «Rendimientos Mercado Pago»…) y el número de operación, porque el reporte **no trae el nombre del comercio** (con el número se lo busca en la app de MP).
+  - Las filas con el mismo `SOURCE_ID` y `TRANSACTION_TYPE` se **suman en un solo movimiento**: así vienen los rendimientos diarios (varias filas por día, a veces con el mismo importe).
+- **Nunca se repite una operación.** La clave es `SOURCE_ID:TRANSACTION_TYPE` y queda registrada en `imported_movements`. Reimportar un reporte que se solapa con uno anterior (p. ej. a mitad de mes y después el mes completo) solo ofrece lo nuevo.
+  - Lo que se **destilda** en la revisión, y lo importado que después se **borra**, también queda registrado: no se vuelve a ofrecer.
+- **Preguntar categorías**: tildado, la revisión muestra un selector por movimiento (los rendimientos vienen con «Intereses» sugerida). Sin tildar, todo entra **sin categoría**.
+- Los movimientos sin categoría cuentan en saldos y totales. En Inicio aparece un acceso «N movimientos sin categoría» que filtra el mes (`?type=uncategorized`); al editarlos se elige la categoría.
+- Los importes y las fechas se toman del archivo leído (guardado en la sesión entre la revisión y la confirmación), nunca de lo que manda el navegador. Las categorías elegidas tienen que ser del usuario y del tipo del movimiento.
+- Necesita conexión: no pasa por la cola sin conexión.

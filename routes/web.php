@@ -13,6 +13,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DollarSettingsController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\HerramientasController;
+use App\Http\Controllers\ImportacionController;
 use App\Http\Controllers\Legales\LegalesController;
 use App\Http\Controllers\MonthlyPdfController;
 use App\Http\Controllers\NotificationController;
@@ -110,6 +111,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('/transactions/{transaction}', [TransactionController::class, 'destroy'])->name('transactions.destroy');
     // Cotización del dólar para precargar un movimiento en USD (API de bambudev).
     Route::get('/cotizacion', CotizacionController::class)->name('cotizacion');
+
+    // Importar movimientos desde el reporte de Mercado Pago.
+    Route::get('/importar', [ImportacionController::class, 'index'])->name('importar.index');
+    Route::post('/importar', [ImportacionController::class, 'leer'])->name('importar.leer');
+    Route::get('/importar/revisar', [ImportacionController::class, 'revisar'])->name('importar.revisar');
+    Route::post('/importar/confirmar', [ImportacionController::class, 'confirmar'])->name('importar.confirmar');
+    Route::delete('/importar', [ImportacionController::class, 'cancelar'])->name('importar.cancelar');
 
     // Cuentas
     Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index');

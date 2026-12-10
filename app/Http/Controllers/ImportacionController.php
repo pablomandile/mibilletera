@@ -1,0 +1,223 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Account;
+use App\Services\Importacion\MercadoPagoCsv;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Importar movimientos desde el reporte de Mercado Pago, en tres pasos:
+ * subir el archivo (index → leer), revisar lo nuevo (revisar) e importar
+ * (confirmar). Lo leído queda en la sesión entre el segundo y el tercer paso,
+ * así los importes y las fechas nunca vienen del navegador.
+ *
+ * Reglas en BUSINESS_RULES.md §13.
+ */
+class ImportacionController extends Controller
+{
+    private const SOURCE = 'mercadopago';
+
+    private const SESION = 'importacion.mp';
+
+    public function index(Request $request): Response
+    {
+        $cuentas = $request->user()->accounts()
+            ->where('is_archived', false)
+            ->orderBy('sort_order')
+            ->get(['id', 'name', 'currency_code']);
+
+        $sugerida = $cuentas->first(fn ($c) => str_contains(mb_strtolower($c->name), 'mercado'));
+
+        return Inertia::render('Importar/Index', [
+            'accounts' => $cuentas,
+            'defaultAccountId' => $sugerida?->id,
+        ]);
+    }
+
+    public function leer(Request $request, MercadoPagoCsv $lector): RedirectResponse
+    {
+        $user = $request->user();
+
+        $data = $request->validate([
+            'archivo' => ['required', 'file', 'mimes:csv,txt', 'max:2048'],
+            'account_id' => ['required', Rule::exists('accounts', 'id')->where('user_id', $user->id)],
+            'preguntar' => ['nullable', 'boolean'],
+        ], [
+            'archivo.required' => 'Elegí el archivo CSV que bajaste de Mercado Pago.',
+            'archivo.mimes' => 'El archivo tiene que ser un CSV.',
+            'account_id.required' => 'Elegí a qué cuenta van los movimientos.',
+        ]);
+
+        $cuenta = Account::where('user_id', $user->id)->findOrFail($data['account_id']);
+        if ($cuenta->currency_code !== 'ARS') {
+            throw ValidationException::withMessages([
+                'account_id' => 'El reporte de Mercado Pago está en pesos: elegí una cuenta en ARS.',
+            ]);
+        }
+
+        $filas = $lector->parse(
+            $request->file('archivo')->get(),
+            $user->timezone ?: 'America/Argentina/Buenos_Aires',
+        );
+
+        $yaImportadas = $user->importedMovements()
+            ->where('source', self::SOURCE)
+            ->whereIn('external_id', array_column($filas, 'external_id'))
+            ->pluck('external_id')
+            ->flip();
+
+        $nuevas = array_values(array_filter($filas, fn ($f) => ! isset($yaImportadas[$f['external_id']])));
+
+        if ($nuevas === []) {
+            return back()->with('success', 'No hay movimientos nuevos en este archivo: ya estaban todos importados.');
+        }
+
+        $request->session()->put(self::SESION, [
+            'account_id' => $cuenta->id,
+            'preguntar' => (bool) ($data['preguntar'] ?? false),
+            'repetidas' => count($filas) - count($nuevas),
+            'filas' => $nuevas,
+        ]);
+
+        return redirect()->route('importar.revisar');
+    }
+
+    public function revisar(Request $request): Response|RedirectResponse
+    {
+        $lote = $request->session()->get(self::SESION);
+        if (! $lote) {
+            return redirect()->route('importar.index');
+        }
+
+        $user = $request->user();
+        $categorias = $user->categories()
+            ->whereNull('parent_id')
+            ->orderBy('sort_order')
+            ->get(['id', 'type', 'name', 'icon_type', 'icon_value', 'color']);
+
+        // Sugerencia para los rendimientos: la categoría de ingreso «Intereses», si existe.
+        $intereses = $categorias->first(fn ($c) => $c->type === 'income' && mb_strtolower($c->name) === 'intereses');
+
+        $filas = array_map(fn ($f) => $f + [
+            'category_id' => $lote['preguntar'] && $f['channel'] === 'rendimientos' ? $intereses?->id : null,
+        ], $lote['filas']);
+
+        return Inertia::render('Importar/Revisar', [
+            'filas' => $filas,
+            'repetidas' => $lote['repetidas'],
+            'preguntar' => $lote['preguntar'],
+            'account' => Account::where('user_id', $user->id)->find($lote['account_id'], ['id', 'name']),
+            'categories' => $lote['preguntar'] ? $categorias : [],
+        ]);
+    }
+
+    public function confirmar(Request $request): RedirectResponse
+    {
+        $lote = $request->session()->get(self::SESION);
+        if (! $lote) {
+            return redirect()->route('importar.index')
+                ->with('error', 'La importación venció o ya se hizo. Volvé a subir el archivo.');
+        }
+
+        $user = $request->user();
+        $data = $request->validate([
+            'filas' => ['present', 'array'],
+            'filas.*.external_id' => ['required', 'string'],
+            'filas.*.incluir' => ['required', 'boolean'],
+            'filas.*.category_id' => ['nullable', 'integer'],
+        ]);
+
+        $elecciones = collect($data['filas'])->keyBy('external_id');
+        $tiposDeCategoria = $user->categories()->pluck('type', 'id');
+        $cuenta = Account::where('user_id', $user->id)->findOrFail($lote['account_id']);
+
+        // Validar todo antes de escribir nada.
+        foreach ($lote['filas'] as $fila) {
+            $categoria = $elecciones[$fila['external_id']]['category_id'] ?? null;
+            if ($categoria !== null && ($tiposDeCategoria[$categoria] ?? null) !== $fila['type']) {
+                throw ValidationException::withMessages([
+                    'filas' => 'Una de las categorías elegidas no corresponde a ese movimiento.',
+                ]);
+            }
+        }
+
+        $importados = 0;
+        $sinCategoria = 0;
+        $ultimaFecha = null;
+
+        DB::transaction(function () use ($lote, $elecciones, $user, $cuenta, &$importados, &$sinCategoria, &$ultimaFecha) {
+            foreach ($lote['filas'] as $fila) {
+                $eleccion = $elecciones[$fila['external_id']] ?? null;
+                // Una fila que no vino en el envío se importa sin categoría.
+                $incluir = $eleccion === null || (bool) $eleccion['incluir'];
+                $categoria = $eleccion['category_id'] ?? null;
+
+                try {
+                    DB::transaction(function () use ($user, $cuenta, $fila, $incluir, $categoria) {
+                        $movimiento = $incluir ? $user->transactions()->create([
+                            'account_id' => $cuenta->id,
+                            'category_id' => $categoria,
+                            'type' => $fila['type'],
+                            'amount' => $fila['amount'],
+                            'currency_code' => 'ARS',
+                            'exchange_rate' => 1,
+                            'note' => $fila['note'],
+                            'transaction_date' => $fila['date'],
+                            'is_paid' => true,
+                        ]) : null;
+
+                        $user->importedMovements()->create([
+                            'source' => self::SOURCE,
+                            'external_id' => $fila['external_id'],
+                            'transaction_id' => $movimiento?->id,
+                        ]);
+                    });
+                } catch (UniqueConstraintViolationException) {
+                    // Ya importada (doble envío o dos pestañas): se saltea.
+                    continue;
+                }
+
+                if ($incluir) {
+                    $importados++;
+                    $sinCategoria += $categoria === null ? 1 : 0;
+                    $ultimaFecha = max($ultimaFecha ?? '', $fila['date']);
+                }
+            }
+        });
+
+        $request->session()->forget(self::SESION);
+
+        $mensaje = match (true) {
+            $importados === 0 => 'No se importó ningún movimiento.',
+            $importados === 1 => 'Se importó 1 movimiento',
+            default => "Se importaron {$importados} movimientos",
+        };
+        if ($importados > 0 && $sinCategoria > 0) {
+            $mensaje .= " ({$sinCategoria} sin categoría)";
+        }
+        if ($importados > 0) {
+            $mensaje .= '.';
+        }
+
+        return redirect()->route('dashboard', array_filter([
+            'month' => $ultimaFecha ? Carbon::parse($ultimaFecha)->format('Y-m') : null,
+            'type' => $sinCategoria > 0 ? 'uncategorized' : null,
+        ]))->with('success', $mensaje);
+    }
+
+    public function cancelar(Request $request): RedirectResponse
+    {
+        $request->session()->forget(self::SESION);
+
+        return redirect()->route('importar.index');
+    }
+}

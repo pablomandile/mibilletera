@@ -22,6 +22,7 @@ import {
     IconSearch,
     IconX,
     IconDiscount,
+    IconFileImport,
     IconPigMoney,
 } from '@tabler/icons-vue';
 import { offline, cachedAt } from '@/offline/connection';
@@ -58,6 +59,7 @@ const planItems = [
 
 // Calculadoras sueltas (portadas de CalculAR). Igual que Planificación: en mobile, desde Ajustes.
 const toolItems = [
+    { label: 'Importar de Mercado Pago', href: '/importar', icon: IconFileImport },
     { label: 'Descuento con tope', href: '/herramientas/descuento-con-tope', icon: IconDiscount },
     { label: 'Rendimiento de tu cuenta', href: '/herramientas/rendimiento-cuenta', icon: IconPigMoney },
 ];

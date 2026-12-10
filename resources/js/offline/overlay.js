@@ -41,13 +41,15 @@ export function applyList(items, entity, { accept = () => true } = {}) {
 
 export const baseAmount = (t) => Number(t.amount) * Number(t.exchange_rate ?? 1);
 
-// El filtro del listado de Inicio, igual que DashboardController: un tipo, o
-// `unpaid` = los gastos fijos que falta pagar.
-const matchesFilter = (t, filter) =>
-    !filter ||
-    (filter === 'unpaid'
-        ? t.type === 'expense' && (t.fixed_series || t.is_fixed) && t.is_paid === false
-        : t.type === filter);
+// El filtro del listado de Inicio, igual que DashboardController: un tipo,
+// `unpaid` = los gastos fijos que falta pagar, o `uncategorized` = gastos e
+// ingresos sin categoría.
+const matchesFilter = (t, filter) => {
+    if (!filter) return true;
+    if (filter === 'unpaid') return t.type === 'expense' && (t.fixed_series || t.is_fixed) && t.is_paid === false;
+    if (filter === 'uncategorized') return t.type !== 'transfer' && !t.category_id;
+    return t.type === filter;
+};
 
 /** Inicio: listado del mes, totales del mes y subtotales de cada día. */
 export function overlayDashboard({ transactions, totals, dayTotals, period, filter }) {
@@ -78,7 +80,7 @@ export function overlayDashboard({ transactions, totals, dayTotals, period, filt
         if (i >= 0) list[i] = { ...list[i], is_paid: !!op.data?.is_paid, _pending: true };
     }
     // Con el filtro de fijos impagos, el que se acaba de marcar pagado se va.
-    if (filter === 'unpaid') {
+    if (filter === 'unpaid' || filter === 'uncategorized') {
         for (let i = list.length - 1; i >= 0; i--) if (!matchesFilter(list[i], filter)) list.splice(i, 1);
     }
     // Más nuevo primero, como el server; dentro del mismo día, lo pendiente arriba.

@@ -95,6 +95,7 @@ Todas las entidades de usuario cuelgan de `users` (relaciones `hasMany`) y se bo
 | **recurring_transactions** | campos de transacción + `frequency`, `interval`, `next_run_date`, `end_date`, `last_generated_at`, `is_active` | Plantilla que genera transacciones. |
 | **reminders** | `user_id`, `title`, `time`, `days` (JSON), `enabled` | `days` vacío = todos los días. |
 | **alerts** | `user_id`, `reminder_id`, `title`, `body`, `read_at` | Notificaciones de la campanita. |
+| **imported_movements** | `user_id`, `source` (`mercadopago`), `external_id`, `transaction_id` (null = omitido o borrado) | Registro de lo ya importado; único por `(user_id, source, external_id)`. Ver BUSINESS_RULES §13. |
 
 **Relaciones (Eloquent):** `User hasMany` → accounts, categories, transactions, budgets, recurringTransactions, reminders, alerts. `Category` self-ref (`parent`/`children`). `Transaction belongsTo` account, toAccount, category. `Account belongsTo` currency.
 
@@ -122,6 +123,7 @@ Todas las entidades de usuario cuelgan de `users` (relaciones `hasMany`) y se bo
 | `PreferencesController` | Moneda predeterminada / tema. |
 | `HerramientasController` | Calculadoras (Descuento con tope, Rendimiento de tu cuenta). Las cuentas están en `resources/js/calc`; el server pasa las cuentas en ARS y la inflación del último mes (`App\Services\InflacionMensual`, desde `GET /api/indices/ipc` de CalculAR, cacheada 12 h; si falla, null por 1 h). |
 | `AdminUserController` | (admin) listar usuarios / cambiar rol / aprobar, suspender o rechazar cuentas. |
+| `ImportacionController` | Importar desde Mercado Pago: subir el CSV (`importar.leer`, lo lee `App\Services\Importacion\MercadoPagoCsv`), revisar lo nuevo (`importar.revisar`, desde la sesión) y confirmar (`importar.confirmar`). Crea los movimientos directo (pueden ir sin categoría) y los registra en `imported_movements`. |
 | `AdminStatsController` | (admin) estadísticas de uso: **solo totales anónimos** (la política de privacidad promete no analizar a cada persona). |
 | `Auth/GoogleController` | Flujo OAuth de Google. |
 
@@ -130,7 +132,7 @@ Todas las entidades de usuario cuelgan de `users` (relaciones `hasMany`) y se bo
 ## 6. Frontend
 
 - **Layouts:** `AppLayout.vue` (shell autenticado: sidebar en `md+`, barra inferior con botón **+** grande y redondo en mobile, barra superior con la **campanita**, `Toast` de PrimeVue). `GuestLayout.vue` para pantallas de auth.
-- **Páginas** (`resources/js/Pages`): `Dashboard`, `Charts/Index`, `Reports/Index`, `Transactions/Create`, `Settings/{Index,Accounts,Categories,Budgets,Recurring,Reminders}`, `Herramientas/{DescuentoConTope,RendimientoCuenta}`, `Admin/Users`, `Profile/Edit`, `About`, `Auth/*`.
+- **Páginas** (`resources/js/Pages`): `Dashboard`, `Charts/Index`, `Reports/Index`, `Transactions/Create`, `Settings/{Index,Accounts,Categories,Budgets,Recurring,Reminders}`, `Herramientas/{DescuentoConTope,RendimientoCuenta}`, `Importar/{Index,Revisar}`, `Admin/Users`, `Profile/Edit`, `About`, `Auth/*`.
 - **Componentes propios:** `CategoryIcon` (ícono Tabler o imagen sobre círculo de color), `CategoryFormDialog`, `AccountFormDialog`, `NotificationBell` + `AlertItem` (swipe), `GoogleButton`.
 - **Íconos de categoría:** `tablerIcons.js` mapea claves kebab-case (ej. `shopping-cart`) a componentes Tabler; `resolveIcon()` cae a un ícono genérico si falta.
 - **Formato de moneda:** `Intl.NumberFormat('es-AR')`. La calculadora evalúa expresiones **de izquierda a derecha** (sin precedencia), como Money Manager.

@@ -7,7 +7,7 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import { mutate } from '@/offline/mutate';
 import { overlayDashboard, baseAmount } from '@/offline/overlay';
 import { openTransactionEdit } from '@/offline/pages';
-import { IconChevronLeft, IconChevronRight, IconX } from '@tabler/icons-vue';
+import { IconChevronLeft, IconChevronRight, IconTagOff, IconX } from '@tabler/icons-vue';
 import { formatMoney, formatMoneyWrappable } from '@/money';
 
 const props = defineProps({
@@ -15,7 +15,8 @@ const props = defineProps({
     period: { type: Object, required: true },
     totals: { type: Object, required: true },
     dayTotals: { type: Object, default: () => ({}) }, // { 'Y-m-d': { income, expense } }
-    filter: { type: String, default: null }, // income | expense | transfer | unpaid | null
+    filter: { type: String, default: null }, // income | expense | transfer | unpaid | uncategorized | null
+    uncategorizedCount: { type: Number, default: 0 },
     baseSymbol: { type: String, default: '$' },
     symbols: { type: Object, default: () => ({}) },
 });
@@ -40,7 +41,7 @@ const toggleFilter = (card) => {
 
 const clearFilter = () => visit({ month: props.period.month });
 
-const FILTER_LABELS = { income: 'ingresos', expense: 'gastos', transfer: 'transferencias', unpaid: 'gastos fijos impagos' };
+const FILTER_LABELS = { income: 'ingresos', expense: 'gastos', transfer: 'transferencias', unpaid: 'gastos fijos impagos', uncategorized: 'movimientos sin categoría' };
 const filterLabel = computed(() => FILTER_LABELS[props.filter] ?? '');
 
 // En el paso de fijos impagos, la tarjeta muestra cuánto falta pagar (la suma de lo listado).
@@ -164,13 +165,24 @@ const editTransaction = (row) => openTransactionEdit(row, page.version);
             </div>
 
             <!-- Chip de filtro activo -->
-            <div v-if="filter" class="flex items-center gap-2">
+            <div v-if="filter" class="flex flex-wrap items-center gap-2">
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary text-xs font-medium pl-3 pr-1.5 py-1.5">
                     Mostrando solo {{ filterLabel }}
                     <button type="button" class="grid place-items-center h-5 w-5 rounded-full hover:bg-primary/20" aria-label="Quitar filtro" @click="clearFilter">
                         <IconX :size="14" />
                     </button>
                 </span>
+            </div>
+            <!-- Movimientos sin categoría (p. ej. importados de Mercado Pago): acceso para asignarla. -->
+            <div v-else-if="uncategorizedCount > 0" class="flex items-center gap-2">
+                <button
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-medium px-3 py-1.5 hover:bg-amber-500/20"
+                    @click="visit({ month: period.month, type: 'uncategorized' })"
+                >
+                    <IconTagOff :size="14" />
+                    {{ uncategorizedCount === 1 ? '1 movimiento sin categoría' : `${uncategorizedCount} movimientos sin categoría` }}
+                </button>
             </div>
 
             <div v-if="!groups.length" class="rounded-2xl bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 p-10 text-center">

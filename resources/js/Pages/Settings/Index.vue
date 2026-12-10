@@ -101,6 +101,7 @@ const groups = [
     {
         title: 'Herramientas',
         items: [
+            { label: 'Importar de Mercado Pago', icon: IconFileImport, href: '/importar' },
             { label: 'Descuento con tope', icon: IconDiscount, href: '/herramientas/descuento-con-tope' },
             { label: 'Rendimiento de tu cuenta', icon: IconPigMoney, href: '/herramientas/rendimiento-cuenta' },
         ],

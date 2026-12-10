@@ -31,6 +31,7 @@ class ExportController extends Controller
             'recurrentes' => $user->recurringTransactions()->get()->toArray(),
             'recordatorios' => $user->reminders()->get()->toArray(),
             'alertas' => $user->alerts()->get()->toArray(),
+            'operaciones_importadas' => $user->importedMovements()->get()->toArray(),
         ];
 
         return response()->json($datos, 200, [

@@ -26,13 +26,17 @@ los datos. Contacto: **pablo.mandile@gmail.com**.
 - Tus cuentas (efectivo, banco, tarjetas) con su saldo inicial y su moneda.
 - Tus movimientos: gastos, ingresos y transferencias, con su importe, fecha, nota,
   categoría y, si la subís, la **foto del comprobante**.
+- Si importás el reporte de Mercado Pago: el **número de cada operación** importada,
+  para no cargarla dos veces.
 - Tus categorías, incluidas las imágenes que les pongas.
 - Tus presupuestos, tus movimientos recurrentes y tus recordatorios.
 - Las notificaciones que la app te genera (la campanita).
 
 Son datos financieros personales. No pedimos números de tarjeta, claves bancarias
-ni acceso a tus cuentas reales: la app no se conecta con ningún banco, solo guarda
-lo que vos escribís.
+ni acceso a tus cuentas reales: la app no se conecta con ningún banco ni con Mercado
+Pago. Solo guarda lo que vos cargás, a mano o importando un archivo que vos mismo
+bajás y subís (como el reporte de Mercado Pago). Ese archivo se lee y se descarta:
+de él quedan los movimientos que elegís importar y el número de cada operación.
 
 **Técnicos**
 

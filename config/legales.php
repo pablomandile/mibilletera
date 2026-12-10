@@ -9,6 +9,6 @@ return [
      * que hay que hacer cada vez que cambia algo importante de los textos de
      * `resources/legales/`. Un cambio de redacción que no cambia nada no la sube.
      */
-    'version' => '2026-10-15',
+    'version' => '2026-12-10',
 
 ];

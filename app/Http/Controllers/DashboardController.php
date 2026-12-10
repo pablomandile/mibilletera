@@ -25,8 +25,9 @@ class DashboardController extends Controller
 
         // Filtro del listado (los totales siguen siendo los del mes completo).
         // `unpaid`: solo los gastos fijos que falta pagar (segundo toque en Gastos).
+        // `uncategorized`: gastos e ingresos sin categoría (p. ej. recién importados).
         $filter = $request->query('type');
-        if (! in_array($filter, ['income', 'expense', 'transfer', 'unpaid'], true)) {
+        if (! in_array($filter, ['income', 'expense', 'transfer', 'unpaid', 'uncategorized'], true)) {
             $filter = null;
         }
 
@@ -62,6 +63,9 @@ class DashboardController extends Controller
             'unpaid' => $transactions
                 ->filter(fn ($t) => $t->type === 'expense' && $t->inFixedSeries() && ! $t->is_paid)
                 ->values(),
+            'uncategorized' => $transactions
+                ->filter(fn ($t) => $t->type !== 'transfer' && $t->category_id === null)
+                ->values(),
             default => $transactions->where('type', $filter)->values(),
         };
 
@@ -81,6 +85,9 @@ class DashboardController extends Controller
             ],
             'dayTotals' => $dayTotals,
             'filter' => $filter,
+            'uncategorizedCount' => $transactions
+                ->filter(fn ($t) => $t->type !== 'transfer' && $t->category_id === null)
+                ->count(),
             'baseSymbol' => $symbols[$user->default_currency] ?? '$',
             'symbols' => $symbols,
         ]);
