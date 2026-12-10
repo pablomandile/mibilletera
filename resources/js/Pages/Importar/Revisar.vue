@@ -14,7 +14,7 @@ const props = defineProps({
 
 // Lo que elige la persona por fila; importes y fechas quedan en el server.
 const elecciones = reactive(
-    Object.fromEntries(props.filas.map((f) => [f.external_id, { incluir: true, category_id: f.category_id ?? null }]))
+    Object.fromEntries(props.filas.map((f) => [f.external_id, { incluir: f.incluir ?? true, category_id: f.category_id ?? null }]))
 );
 
 const porTipo = computed(() => ({
@@ -38,7 +38,8 @@ const todas = computed({
 // la fecha y el número de operación.
 const titulo = (f) => f.comercio || f.etiqueta || f.note.split(' · op. ')[0];
 const detalle = (f) => [f.comercio ? f.etiqueta : null, fecha(f.date), `op. ${f.external_id.split(':')[0]}`].filter(Boolean).join(' · ');
-const fecha = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`;
+// El resumen de cuenta trae solo el día: sin hora no se muestra «00:00».
+const fecha = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}` + (d.slice(11, 16) === '00:00' ? '' : ` ${d.slice(11, 16)}`);
 
 const form = useForm({ filas: [] });
 const importar = () =>

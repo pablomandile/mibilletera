@@ -73,13 +73,17 @@ class ImportacionController extends Controller
         $yaImportadas = $user->importedMovements()
             ->where('source', self::SOURCE)
             ->whereIn('external_id', array_column($filas, 'external_id'))
-            ->pluck('external_id')
-            ->flip();
+            ->get()
+            ->keyBy('external_id');
 
-        $nuevas = array_values(array_filter($filas, fn ($f) => ! isset($yaImportadas[$f['external_id']])));
+        $nuevas = array_values(array_filter($filas, fn ($f) => ! $yaImportadas->has($f['external_id'])));
+        $completados = $this->completarNombres($user, $filas, $yaImportadas);
+        $avisoCompletados = $completados === 0 ? null : ($completados === 1
+            ? 'Se completó el nombre de 1 movimiento que ya estaba importado.'
+            : "Se completó el nombre de {$completados} movimientos que ya estaban importados.");
 
         if ($nuevas === []) {
-            return back()->with('success', 'No hay movimientos nuevos en este archivo: ya estaban todos importados.');
+            return back()->with('success', trim('No hay movimientos nuevos en este archivo: ya estaban todos importados. '.$avisoCompletados));
         }
 
         $request->session()->put(self::SESION, [
@@ -89,7 +93,44 @@ class ImportacionController extends Controller
             'filas' => $nuevas,
         ]);
 
-        return redirect()->route('importar.revisar');
+        return redirect()->route('importar.revisar')->with('success', $avisoCompletados);
+    }
+
+    /**
+     * Si una operación ya importada (p. ej. desde el reporte de liquidaciones, que
+     * no trae nombres) llega ahora con el nombre del comercio, se lo agrega: a la
+     * nota, si sigue siendo la que puso la importación, y a lo recordado, si el
+     * movimiento ya tiene categoría.
+     */
+    private function completarNombres($user, array $filas, $yaImportadas): int
+    {
+        $completados = 0;
+
+        DB::transaction(function () use ($user, $filas, $yaImportadas, &$completados) {
+            foreach ($filas as $fila) {
+                $registro = $yaImportadas->get($fila['external_id']);
+                if (! $registro || $registro->comercio !== null || $fila['comercio'] === null) {
+                    continue;
+                }
+
+                $registro->update(['comercio' => $fila['comercio']]);
+                $movimiento = $registro->transaction;
+                if (! $movimiento) {
+                    continue;
+                }
+
+                $op = ' · op. '.strstr($fila['external_id'], ':', true);
+                if ($movimiento->note !== null && str_ends_with($movimiento->note, $op) && ! str_starts_with($movimiento->note, $fila['comercio'].' · ')) {
+                    $movimiento->update(['note' => mb_substr($fila['comercio'].' · '.$movimiento->note, 0, 255)]);
+                }
+                if ($movimiento->category_id && $movimiento->type !== 'transfer') {
+                    MerchantCategory::recordar($user, $movimiento->type, $fila['comercio'], $movimiento->category_id);
+                }
+                $completados++;
+            }
+        });
+
+        return $completados;
     }
 
     public function revisar(Request $request): Response|RedirectResponse
@@ -117,6 +158,8 @@ class ImportacionController extends Controller
         $intereses = $categorias->first(fn ($c) => $c->type === 'income' && mb_strtolower($c->name) === 'intereses');
 
         $filas = array_map(fn ($f) => $f + [
+            // Plata apartada en una reserva de MP: sigue siendo tuya, se ofrece destildada.
+            'incluir' => $f['channel'] !== 'reserva',
             'category_id' => $recordadas[$f['external_id']]
                 ?? ($lote['preguntar'] && $f['channel'] === 'rendimientos' ? $intereses?->id : null),
         ], $lote['filas']);

@@ -43,8 +43,10 @@ const inputClass = 'mt-1 w-full rounded-lg border-surface-300 dark:border-surfac
     <AppLayout title="Importar de Mercado Pago">
         <div class="mx-auto max-w-xl space-y-4">
             <p class="text-sm text-surface-500">
-                Subí el reporte de liquidaciones de Mercado Pago en CSV (se llama <span class="font-mono text-xs break-all">settlement_…csv</span>)
-                y se cargan tus gastos e ingresos. Podés subir el mismo reporte más de una vez: lo que ya importaste no se repite.
+                Subí el <strong class="font-semibold text-surface-700 dark:text-surface-200">resumen de cuenta</strong> de Mercado Pago en CSV
+                (se llama <span class="font-mono text-xs break-all">account_statement-…csv</span>): trae todas las operaciones con el nombre
+                del comercio o de la persona. También sirve el reporte de liquidaciones (<span class="font-mono text-xs break-all">settlement_…csv</span>),
+                pero sin nombres. Podés subir el mismo reporte más de una vez, o uno de cada tipo: lo que ya importaste no se repite.
             </p>
 
             <form :class="card" class="p-4 space-y-4" @submit.prevent="enviar">

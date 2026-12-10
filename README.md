@@ -14,7 +14,7 @@ Administrador de gastos personales inspirado en la app **Money Manager**. Permit
 - **Categorías** propias y subcategorías, con íconos de [Tabler](https://tabler.io/icons) o **imagen subida** (ej. logo de un comercio).
 - **Cuentas** múltiples (efectivo, banco, tarjeta, otro) con **saldo calculado** y **multi-moneda** (ARS/USD/EUR/BRL) con tipo de cambio manual.
 - **Transferencias** entre cuentas, incluso de distinta moneda.
-- **Importar de Mercado Pago**: se sube el reporte de liquidaciones (CSV) y se cargan gastos e ingresos, sin repetir lo ya importado; opcionalmente se elige la categoría de cada uno.
+- **Importar de Mercado Pago**: se sube el resumen de cuenta (o el reporte de liquidaciones) en CSV y se cargan gastos e ingresos con el nombre del comercio, sin repetir lo ya importado; opcionalmente se elige la categoría de cada uno, y la de cada comercio se recuerda.
 - **Inicio**: lista de movimientos por fecha + totales del mes (en moneda base), con acceso a los que quedaron sin categoría.
 - **Gráficos**: torta por categoría, barras ingreso/gasto y línea de tendencia (Semana / Mes / Año).
 - **Informes**: resumen mensual con comparación contra el mes anterior y desglose por categoría.

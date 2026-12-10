@@ -124,7 +124,7 @@ Todas las entidades de usuario cuelgan de `users` (relaciones `hasMany`) y se bo
 | `PreferencesController` | Moneda predeterminada / tema. |
 | `HerramientasController` | Calculadoras (Descuento con tope, Rendimiento de tu cuenta). Las cuentas están en `resources/js/calc`; el server pasa las cuentas en ARS y la inflación del último mes (`App\Services\InflacionMensual`, desde `GET /api/indices/ipc` de CalculAR, cacheada 12 h; si falla, null por 1 h). |
 | `AdminUserController` | (admin) listar usuarios / cambiar rol / aprobar, suspender o rechazar cuentas. |
-| `ImportacionController` | Importar desde Mercado Pago: subir el CSV (`importar.leer`, lo lee `App\Services\Importacion\MercadoPagoCsv`), revisar lo nuevo (`importar.revisar`, desde la sesión) y confirmar (`importar.confirmar`). Crea los movimientos directo (pueden ir sin categoría) y los registra en `imported_movements`. |
+| `ImportacionController` | Importar desde Mercado Pago: subir el CSV (`importar.leer`, lo lee `App\Services\Importacion\MercadoPagoCsv`: resumen de cuenta o liquidaciones; completa el nombre de lo ya importado), revisar lo nuevo (`importar.revisar`, desde la sesión) y confirmar (`importar.confirmar`). Crea los movimientos directo (pueden ir sin categoría) y los registra en `imported_movements`. |
 | `AdminStatsController` | (admin) estadísticas de uso: **solo totales anónimos** (la política de privacidad promete no analizar a cada persona). |
 | `Auth/GoogleController` | Flujo OAuth de Google. |
 

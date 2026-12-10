@@ -106,16 +106,19 @@ const logout = async () => {
     router.post(route('logout'));
 };
 
-// Toast de confirmación para los mensajes flash de éxito.
+// Toast para los mensajes flash. Cada página arma su propio AppLayout, así que
+// al pasar a otra página (un redirect a Inicio después de guardar) el layout se
+// vuelve a montar con el flash ya puesto: el watch no lo ve cambiar y hay que
+// mostrarlo al montar. Dentro de la misma página lo toma el watch.
 const toast = useToast();
-watch(
-    () => page.props.flash?.success,
-    (msg) => { if (msg) toast.add({ severity: 'success', summary: msg, life: 2500 }); }
-);
-watch(
-    () => page.props.flash?.error,
-    (msg) => { if (msg) toast.add({ severity: 'warn', summary: msg, life: 4000 }); }
-);
+const avisarExito = (msg) => { if (msg) toast.add({ severity: 'success', summary: msg, life: 2500 }); };
+const avisarError = (msg) => { if (msg) toast.add({ severity: 'warn', summary: msg, life: 4000 }); };
+watch(() => page.props.flash?.success, avisarExito);
+watch(() => page.props.flash?.error, avisarError);
+onMounted(() => {
+    avisarExito(page.props.flash?.success);
+    avisarError(page.props.flash?.error);
+});
 
 // ---- Sin conexión ----
 // Avisos de la sincronización y de pantallas sin AppLayout (ver offline/notices).

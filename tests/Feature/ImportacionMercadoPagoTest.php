@@ -104,8 +104,7 @@ class ImportacionMercadoPagoTest extends TestCase
         $contenido = "SOURCE_ID;STORE_NAME;TRANSACTION_TYPE;TRANSACTION_DATE;REAL_AMOUNT;BUSINESS_UNIT;SUB_UNIT;PAYMENT_METHOD_TYPE;PAYER_NAME\n"
             ."1;  Panadería   La Espiga ;SETTLEMENT;2026-11-30T21:30:34.000-03:00;-11000.00;Mercado Pago;QR;available_money;\n"
             ."2;;SETTLEMENT;2026-11-30T10:00:00.000-03:00;5000.00;;;bank_transfer;Juan Pérez\n"
-            ."3;;SETTLEMENT;2026-11-29T10:00:00.000-03:00;-800.00;Mercado Pago;Wallet;available_money;\n"
-            ."4;Caf\xE9 Sur;SETTLEMENT;2026-11-28T10:00:00.000-03:00;-1200.00;Mercado Pago;QR;available_money;\n";
+            ."3;;SETTLEMENT;2026-11-29T10:00:00.000-03:00;-800.00;Mercado Pago;Wallet;available_money;\n";
 
         $filas = collect((new MercadoPagoCsv)->parse($contenido, 'America/Argentina/Buenos_Aires'))->keyBy('external_id');
 
@@ -119,8 +118,98 @@ class ImportacionMercadoPagoTest extends TestCase
         $this->assertNull($filas['3:SETTLEMENT']['comercio']);
         $this->assertSame('Pago Mercado Pago · op. 3', $filas['3:SETTLEMENT']['note']);
 
+
         // Un archivo guardado en Latin-1 no rompe: se pasa a UTF-8.
-        $this->assertSame('Café Sur', $filas['4:SETTLEMENT']['comercio']);
+        $latin = "SOURCE_ID;STORE_NAME;TRANSACTION_TYPE;TRANSACTION_DATE;REAL_AMOUNT\n4;Caf\xE9 Sur;SETTLEMENT;2026-11-28T10:00:00.000-03:00;-1200.00\n";
+        $this->assertSame('Café Sur', (new MercadoPagoCsv)->parse($latin, 'UTC')[0]['comercio']);
+    }
+
+    /** Resumen de cuenta (account_statement), con nombres inventados. */
+    private const RESUMEN = "INITIAL_BALANCE;CREDITS;DEBITS;FINAL_BALANCE\n"
+        ."395.067,60;2.068.599,24;-2.222.559,55;241.107,29\n"
+        ."\n"
+        ."RELEASE_DATE;TRANSACTION_TYPE;REFERENCE_ID;TRANSACTION_NET_AMOUNT;PARTIAL_BALANCE\n"
+        ."03-11-2026;Transferencia recibida Juana Ejemplo;188979819793;1.534.000,00;1.899.945,95\n"
+        ."03-11-2026;Dinero reservado Expensas;186492777259;-220.000,00;1.679.945,95\n"
+        ."04-11-2026;Pago Merpago*superlm;187806575816;-59.700,00;1.601.839,66\n"
+        ."15-11-2026;Pago ;188798614435;-17.250,00;1.026.018,93\n"
+        ."18-11-2026;Pago en tienda física Carrefour;189252074855;-3.625,00;693.837,01\n"
+        ."26-11-2026;Compra de dólar MEP ;190730184911;-55.000,00;382.521,58\n"
+        ."27-11-2026;Rendimientos ;1753770162403;206,31;382.727,89\n"
+        ."27-11-2026;Devolución de dinero Compra de dólar MEP;190730184911;113,10;382.840,99\n"
+        ."30-11-2026;Pago de servicio Edenor;191322944061;-74.264,11;262.107,29\n";
+
+    public function test_lee_el_resumen_de_cuenta_con_los_nombres(): void
+    {
+        $filas = collect((new MercadoPagoCsv)->parse("\xEF\xBB\xBF".self::RESUMEN, 'America/Argentina/Buenos_Aires'))->keyBy('external_id');
+
+        $this->assertCount(9, $filas);
+
+        $carrefour = $filas['189252074855:SETTLEMENT'];
+        $this->assertSame(['expense', 3625.0, '2026-11-18 00:00:00', 'Carrefour', 'Pago en tienda física', 'tienda'],
+            [$carrefour['type'], $carrefour['amount'], $carrefour['date'], $carrefour['comercio'], $carrefour['etiqueta'], $carrefour['channel']]);
+        $this->assertSame('Carrefour · Pago en tienda física · op. 189252074855', $carrefour['note']);
+
+        $recibida = $filas['188979819793:SETTLEMENT'];
+        $this->assertSame(['income', 1534000.0, 'Juana Ejemplo'], [$recibida['type'], $recibida['amount'], $recibida['comercio']]);
+
+        // El prefijo «Merpago*» no es parte del nombre; «Pago» a secas queda sin nombre.
+        $this->assertSame('superlm', $filas['187806575816:SETTLEMENT']['comercio']);
+        $this->assertNull($filas['188798614435:SETTLEMENT']['comercio']);
+        $this->assertSame('Pago · op. 188798614435', $filas['188798614435:SETTLEMENT']['note']);
+
+        $this->assertSame('rendimientos', $filas['1753770162403:SETTLEMENT']['channel']);
+        $this->assertSame(206.31, $filas['1753770162403:SETTLEMENT']['amount']);
+        $this->assertSame('reserva', $filas['186492777259:SETTLEMENT']['channel']);
+        $this->assertSame('Edenor', $filas['191322944061:SETTLEMENT']['comercio']);
+
+        // La devolución trae el número de la compra: va aparte, como un REFUND.
+        $this->assertSame(['expense', 55000.0], [$filas['190730184911:SETTLEMENT']['type'], $filas['190730184911:SETTLEMENT']['amount']]);
+        $this->assertSame(['income', 113.1], [$filas['190730184911:REFUND']['type'], $filas['190730184911:REFUND']['amount']]);
+    }
+
+    public function test_el_resumen_de_cuenta_se_importa_y_la_reserva_viene_destildada(): void
+    {
+        $user = $this->usuario();
+        $this->actingAs($user)
+            ->post(route('importar.leer'), [
+                'archivo' => UploadedFile::fake()->createWithContent('account_statement-x.csv', self::RESUMEN),
+                'account_id' => $this->cuenta($user)->id,
+                'preguntar' => 0,
+            ])->assertRedirect(route('importar.revisar'));
+
+        $this->get(route('importar.revisar'))->assertInertia(fn (Assert $page) => $page
+            ->has('filas', 9)
+            ->where('filas', fn ($filas) => collect($filas)->firstWhere('external_id', '186492777259:SETTLEMENT')['incluir'] === false
+                && collect($filas)->firstWhere('external_id', '189252074855:SETTLEMENT')['incluir'] === true));
+    }
+
+    public function test_el_resumen_completa_los_nombres_de_lo_ya_importado_desde_liquidaciones(): void
+    {
+        $user = $this->usuario();
+        // Liquidaciones: transferencia recibida (188979819793), Mercado Libre (188798614435) y rendimiento.
+        $this->importar($user, self::PRIMERA);
+        $transferencia = $user->transactions()->where('note', 'like', '%op. 188979819793')->first();
+        $ingreso = $user->categories()->where('type', 'income')->first();
+        $transferencia->update(['category_id' => $ingreso->id]);
+
+        $this->post(route('importar.leer'), [
+            'archivo' => UploadedFile::fake()->createWithContent('account_statement-x.csv', self::RESUMEN),
+            'account_id' => $this->cuenta($user)->id,
+            'preguntar' => 1,
+        ])->assertRedirect(route('importar.revisar'))
+            ->assertSessionHas('success', 'Se completó el nombre de 1 movimiento que ya estaba importado.');
+
+        // Solo se ofrecen las operaciones que faltaban.
+        $ofrecidas = collect(session('importacion.mp.filas'))->pluck('external_id');
+        $this->assertCount(6, $ofrecidas);
+        $this->assertNotContains('188798614435:SETTLEMENT', $ofrecidas);
+        $this->assertNotContains('188979819793:SETTLEMENT', $ofrecidas);
+        $this->assertNotContains('1753770162403:SETTLEMENT', $ofrecidas);
+
+        $this->assertSame('Juana Ejemplo · Transferencia recibida · op. 188979819793', $transferencia->fresh()->note);
+        $this->assertDatabaseHas('merchant_categories', ['type' => 'income', 'nombre' => 'juana ejemplo', 'category_id' => $ingreso->id]);
+        $this->assertSame(3, $user->transactions()->count());
     }
 
     public function test_sin_preguntar_importa_todo_sin_categoria(): void
@@ -238,7 +327,7 @@ class ImportacionMercadoPagoTest extends TestCase
 
         $this->actingAs($user)
             ->post(route('importar.leer'), ['archivo' => UploadedFile::fake()->createWithContent('x.csv', "fecha;monto\n2026-11-01;100"), 'account_id' => $this->cuenta($user)->id])
-            ->assertSessionHasErrors(['archivo' => 'Este archivo no parece un reporte de liquidaciones de Mercado Pago.']);
+            ->assertSessionHasErrors(['archivo' => 'Este archivo no parece un reporte de Mercado Pago (resumen de cuenta o liquidaciones).']);
 
         $this->post(route('importar.leer'), ['archivo' => $this->csv(self::PRIMERA), 'account_id' => $dolares->id])
             ->assertSessionHasErrors('account_id');
