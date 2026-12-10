@@ -125,7 +125,7 @@ Al crearse un usuario, automáticamente se generan (`SeedDefaultUserData` vía `
 - Cada operación pasa a un movimiento:
   - **Importe**: `REAL_AMOUNT`, que ya incluye la comisión (una compra de 16.800 con 450 de comisión queda en 17.250). **Negativo = gasto, positivo = ingreso.**
   - **Fecha**: `TRANSACTION_DATE` (cuándo se hizo la operación), en la zona horaria de la persona.
-  - **Nota**: el canal («Pago con QR», «Compra en Mercado Libre», «Transferencia recibida», «Rendimientos Mercado Pago»…) y el número de operación, porque el reporte **no trae el nombre del comercio** (con el número se lo busca en la app de MP).
+  - **Nota**: el canal («Pago con QR», «Compra en Mercado Libre», «Transferencia recibida», «Rendimientos»…) y el número de operación (con él se busca el movimiento en la app de MP). El reporte básico **no trae el nombre del comercio**; si el archivo tiene alguna de las columnas opcionales `COUNTERPART_NAME`, `MERCHANT_NAME`, `STORE_NAME`, `POS_NAME` o `PAYER_NAME` (en ese orden de preferencia), el nombre va al principio de la nota («Panadería La Espiga · Pago con QR · op. 123») y encabeza la fila en la revisión.
   - Las filas con el mismo `SOURCE_ID` y `TRANSACTION_TYPE` se **suman en un solo movimiento**: así vienen los rendimientos diarios (varias filas por día, a veces con el mismo importe).
 - **Nunca se repite una operación.** La clave es `SOURCE_ID:TRANSACTION_TYPE` y queda registrada en `imported_movements`. Reimportar un reporte que se solapa con uno anterior (p. ej. a mitad de mes y después el mes completo) solo ofrece lo nuevo.
   - Lo que se **destilda** en la revisión, y lo importado que después se **borra**, también queda registrado: no se vuelve a ofrecer.

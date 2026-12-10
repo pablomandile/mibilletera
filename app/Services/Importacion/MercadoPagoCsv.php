@@ -26,7 +26,14 @@ class MercadoPagoCsv
     private const REQUERIDAS = ['SOURCE_ID', 'TRANSACTION_TYPE', 'TRANSACTION_DATE', 'REAL_AMOUNT'];
 
     /**
-     * @return list<array{external_id: string, type: string, amount: float, date: string, note: string, channel: string}>
+     * Columnas opcionales con el nombre del comercio o de quien mandó la plata,
+     * en orden de preferencia. El reporte básico no trae ninguna; si la persona
+     * las agrega al configurar el reporte en Mercado Pago, se usan.
+     */
+    private const COLUMNAS_COMERCIO = ['COUNTERPART_NAME', 'MERCHANT_NAME', 'STORE_NAME', 'POS_NAME', 'PAYER_NAME'];
+
+    /**
+     * @return list<array{external_id: string, type: string, amount: float, date: string, note: string, channel: string, etiqueta: string, comercio: ?string}>
      */
     public function parse(string $contenido, string $tz): array
     {
@@ -59,8 +66,9 @@ class MercadoPagoCsv
             }
 
             $clave = $id.':'.$tipo;
-            $grupos[$clave] ??= ['fila' => $fila, 'tipo' => $tipo, 'total' => 0.0];
+            $grupos[$clave] ??= ['fila' => $fila, 'tipo' => $tipo, 'total' => 0.0, 'comercio' => null];
             $grupos[$clave]['total'] += $this->numero($fila['REAL_AMOUNT']);
+            $grupos[$clave]['comercio'] ??= $this->comercio($fila);
         }
 
         $movimientos = [];
@@ -73,16 +81,19 @@ class MercadoPagoCsv
             $type = $total < 0 ? 'expense' : 'income';
             [$channel, $etiqueta] = $this->canal($grupo['fila'], $grupo['tipo'], $type);
             $id = strstr($clave, ':', true);
+            $comercio = $grupo['comercio'];
 
             $movimientos[] = [
                 'external_id' => $clave,
                 'type' => $type,
                 'amount' => abs($total),
                 'date' => $this->fecha($grupo['fila']['TRANSACTION_DATE'], $tz),
-                // El número de operación permite buscar el comercio en la app de MP:
-                // el reporte no trae el nombre.
-                'note' => $etiqueta.' · op. '.$id,
+                // El número de operación permite buscar el movimiento en la app de MP,
+                // sobre todo cuando el reporte no trae el nombre del comercio.
+                'note' => ($comercio !== null ? $comercio.' · ' : '').$etiqueta.' · op. '.$id,
                 'channel' => $channel,
+                'etiqueta' => $etiqueta,
+                'comercio' => $comercio,
             ];
         }
 
@@ -123,6 +134,22 @@ class MercadoPagoCsv
                 ? ['recibido', 'Dinero recibido']
                 : ['enviado', 'Pago o transferencia'],
         };
+    }
+
+    private function comercio(array $fila): ?string
+    {
+        foreach (self::COLUMNAS_COMERCIO as $columna) {
+            $valor = (string) ($fila[$columna] ?? '');
+            if (! mb_check_encoding($valor, 'UTF-8')) {
+                $valor = mb_convert_encoding($valor, 'UTF-8', 'ISO-8859-1');
+            }
+            $valor = trim(preg_replace('/\s+/u', ' ', $valor) ?? '');
+            if ($valor !== '') {
+                return mb_substr($valor, 0, 100);
+            }
+        }
+
+        return null;
     }
 
     private function numero(string $valor): float

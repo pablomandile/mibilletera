@@ -31,11 +31,10 @@ const todas = computed({
     set: (v) => props.filas.forEach((f) => (elecciones[f.external_id].incluir = v)),
 });
 
-// La nota trae «… · op. 123»: arriba la etiqueta, abajo el número de operación.
-const partes = (note) => {
-    const [etiqueta, op] = note.split(' · op. ');
-    return { etiqueta, op };
-};
+// Arriba el comercio si el reporte lo trae (si no, el canal); abajo el canal,
+// la fecha y el número de operación.
+const titulo = (f) => f.comercio || f.etiqueta || f.note.split(' · op. ')[0];
+const detalle = (f) => [f.comercio ? f.etiqueta : null, fecha(f.date), `op. ${f.external_id.split(':')[0]}`].filter(Boolean).join(' · ');
 const fecha = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`;
 
 const form = useForm({ filas: [] });
@@ -81,23 +80,23 @@ const selectClass = 'w-full rounded-lg border-surface-300 dark:border-surface-70
                                 v-model="elecciones[f.external_id].incluir"
                                 type="checkbox"
                                 class="mt-1 rounded border-surface-300 dark:border-surface-700 text-primary focus:ring-primary"
-                                :aria-label="`Importar ${partes(f.note).etiqueta} del ${fecha(f.date)}`"
+                                :aria-label="`Importar ${titulo(f)} del ${fecha(f.date)}`"
                             />
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-baseline justify-between gap-3">
-                                    <p class="min-w-0 text-sm font-medium break-words">{{ partes(f.note).etiqueta }}</p>
+                                    <p class="min-w-0 text-sm font-medium break-words">{{ titulo(f) }}</p>
                                     <p class="text-sm font-semibold whitespace-nowrap" :class="f.type === 'income' ? 'text-emerald-500' : 'text-rose-500'">
                                         {{ f.type === 'income' ? '+' : '−' }} {{ formatMoney(f.amount, '$') }}
                                     </p>
                                 </div>
-                                <p class="text-xs text-surface-500">{{ fecha(f.date) }} · op. {{ partes(f.note).op }}</p>
+                                <p class="text-xs text-surface-500 break-words">{{ detalle(f) }}</p>
                                 <select
                                     v-if="preguntar"
                                     v-model="elecciones[f.external_id].category_id"
                                     :class="selectClass"
                                     class="mt-2"
                                     :disabled="!elecciones[f.external_id].incluir"
-                                    :aria-label="`Categoría de ${partes(f.note).etiqueta} del ${fecha(f.date)}`"
+                                    :aria-label="`Categoría de ${titulo(f)} del ${fecha(f.date)}`"
                                 >
                                     <option :value="null">Sin categoría</option>
                                     <option v-for="c in porTipo[f.type]" :key="c.id" :value="c.id">{{ c.name }}</option>

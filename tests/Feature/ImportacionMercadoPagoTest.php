@@ -92,6 +92,32 @@ class ImportacionMercadoPagoTest extends TestCase
         $this->assertSame('income', $rendimiento['type']);
         $this->assertSame(435.65, $rendimiento['amount']);
         $this->assertSame('rendimientos', $rendimiento['channel']);
+        $this->assertNull($rendimiento['comercio']);
+    }
+
+    public function test_usa_el_nombre_del_comercio_si_el_reporte_lo_trae(): void
+    {
+        // Columnas extra que se pueden sumar al configurar el reporte; el orden no importa.
+        $contenido = "SOURCE_ID;STORE_NAME;TRANSACTION_TYPE;TRANSACTION_DATE;REAL_AMOUNT;BUSINESS_UNIT;SUB_UNIT;PAYMENT_METHOD_TYPE;PAYER_NAME\n"
+            ."1;  Panadería   La Espiga ;SETTLEMENT;2026-11-30T21:30:34.000-03:00;-11000.00;Mercado Pago;QR;available_money;\n"
+            ."2;;SETTLEMENT;2026-11-30T10:00:00.000-03:00;5000.00;;;bank_transfer;Juan Pérez\n"
+            ."3;;SETTLEMENT;2026-11-29T10:00:00.000-03:00;-800.00;Mercado Pago;Wallet;available_money;\n"
+            ."4;Caf\xE9 Sur;SETTLEMENT;2026-11-28T10:00:00.000-03:00;-1200.00;Mercado Pago;QR;available_money;\n";
+
+        $filas = collect((new MercadoPagoCsv)->parse($contenido, 'America/Argentina/Buenos_Aires'))->keyBy('external_id');
+
+        $this->assertSame('Panadería La Espiga', $filas['1:SETTLEMENT']['comercio']);
+        $this->assertSame('Pago con QR', $filas['1:SETTLEMENT']['etiqueta']);
+        $this->assertSame('Panadería La Espiga · Pago con QR · op. 1', $filas['1:SETTLEMENT']['note']);
+
+        $this->assertSame('Juan Pérez', $filas['2:SETTLEMENT']['comercio']);
+        $this->assertSame('Juan Pérez · Transferencia recibida · op. 2', $filas['2:SETTLEMENT']['note']);
+
+        $this->assertNull($filas['3:SETTLEMENT']['comercio']);
+        $this->assertSame('Pago Mercado Pago · op. 3', $filas['3:SETTLEMENT']['note']);
+
+        // Un archivo guardado en Latin-1 no rompe: se pasa a UTF-8.
+        $this->assertSame('Café Sur', $filas['4:SETTLEMENT']['comercio']);
     }
 
     public function test_sin_preguntar_importa_todo_sin_categoria(): void
