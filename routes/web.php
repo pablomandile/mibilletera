@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AboutController;
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AdminStatsController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\CategoryController;
@@ -125,6 +126,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Administración (solo admin)
     Route::middleware('admin')->group(function () {
         Route::get('/admin/users', [AdminUserController::class, 'index'])->name('admin.users.index');
+        // Estadísticas de uso: solo totales anónimos (ver el controller).
+        Route::get('/admin/stats', AdminStatsController::class)->name('admin.stats');
         Route::patch('/admin/users/{user}/role', [AdminUserController::class, 'updateRole'])->name('admin.users.role');
         Route::post('/admin/users/{user}/approve', [AdminUserController::class, 'approve'])->name('admin.users.approve');
         Route::post('/admin/users/{user}/revoke', [AdminUserController::class, 'revoke'])->name('admin.users.revoke');

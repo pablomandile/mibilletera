@@ -15,7 +15,7 @@ import {
     IconUser, IconCategory, IconWallet, IconCoin, IconChartHistogram,
     IconClockDollar, IconBell, IconMoon, IconSun, IconChevronRight,
     IconLogout, IconShieldCheck, IconX, IconDeviceMobileVibration, IconInfoCircle, IconTextSize,
-    IconFileText, IconShieldLock, IconCookie, IconFolders, IconCurrencyDollar, IconDiscount, IconPigMoney,
+    IconFileText, IconShieldLock, IconChartBar, IconCookie, IconFolders, IconCurrencyDollar, IconDiscount, IconPigMoney,
 } from '@tabler/icons-vue';
 
 const props = defineProps({
@@ -236,6 +236,11 @@ const logout = async () => {
                         <span v-if="pendingUsers" class="rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">
                             {{ pendingUsers }} {{ pendingUsers === 1 ? 'pendiente' : 'pendientes' }}
                         </span>
+                        <IconChevronRight :size="18" class="text-surface-400" />
+                    </Link>
+                    <Link href="/admin/stats" class="flex items-center gap-3 px-4 py-3.5 border-t border-surface-200 dark:border-surface-800 hover:bg-surface-50 dark:hover:bg-surface-800 transition-colors">
+                        <span class="grid place-items-center h-9 w-9 rounded-lg bg-primary/10 text-primary"><IconChartBar :size="20" :stroke="1.8" /></span>
+                        <span class="flex-1 text-sm font-medium">Estadísticas de uso</span>
                         <IconChevronRight :size="18" class="text-surface-400" />
                     </Link>
                 </div>

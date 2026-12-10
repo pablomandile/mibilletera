@@ -14,6 +14,7 @@ Reglas de dominio implementadas en el proyecto. Para el diseño técnico ver [AR
   - Cada admin recibe una alerta en la campanita cuando alguien se registra, y en Ajustes ve cuántas cuentas esperan.
   - Un admin puede **rechazar** una cuenta pendiente (se borra) o **suspender** el acceso de una aprobada (vuelve a pendiente, sus datos quedan). Una cuenta en uso no se rechaza: se suspende.
   - Un **admin** está siempre aprobado y no se le puede suspender el acceso; hacer admin a alguien lo aprueba.
+- **Estadísticas de uso** (`/admin/stats`, solo admin): únicamente **totales anónimos** —cuántos, nunca quiénes; sin montos ni notas—, porque la política de privacidad promete no armar perfiles ni analizar cómo usa la app cada persona. Mostrar algo por usuario exige antes cambiar la política y subir `config('legales.version')`. «Activo» = cargó al menos un movimiento a mano en el período (los generados por recurrentes, fijos y cuotas no cuentan).
 - El usuario admin inicial se crea por seeder: `admin@mibilletera.test` / `admin1234` (cambiar en producción).
 
 ## 2. Datos iniciales de cada usuario
