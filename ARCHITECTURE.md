@@ -36,6 +36,7 @@ app/
 ├── Actions/SeedDefaultUserData.php         # datos iniciales de cada usuario
 ├── Observers/UserObserver.php              # dispara el sembrado al crear un User
 ├── Support/DefaultCategories.php           # catálogo de categorías por defecto
+├── Services/Importacion/MercadoPagoCsv.php # lee los CSV de Mercado Pago (resumen de cuenta y liquidaciones)
 ├── Http/
 │   ├── Controllers/                        # uno por dominio (ver §5)
 │   └── Middleware/
@@ -112,7 +113,7 @@ Todas las entidades de usuario cuelgan de `users` (relaciones `hasMany`) y se bo
 | Controller | Responsabilidad |
 |------------|-----------------|
 | `DashboardController` | Inicio: movimientos del mes + totales (base). |
-| `TransactionController` | Pantalla "Agregar" + guardar (gasto/ingreso/transferencia) + borrar. |
+| `TransactionController` | Pantalla "Agregar" + guardar (gasto/ingreso/transferencia) + borrar. `search` (`transactions.search`): ingresos y gastos de cualquier fecha por texto de la nota (`q`), mes (`month=YYYY-MM`) y categoría (`category=id` o `none`), combinables; devuelve los 200 más recientes, los totales de todo lo encontrado y los meses elegibles. Ver BUSINESS_RULES §14. |
 | `AccountController` | CRUD de cuentas + saldos. |
 | `CategoryController` | CRUD de categorías/subcategorías (subida de imagen). |
 | `ChartsController` | Datos de torta/barras/línea por rango (semana/mes/año). |
@@ -133,7 +134,8 @@ Todas las entidades de usuario cuelgan de `users` (relaciones `hasMany`) y se bo
 ## 6. Frontend
 
 - **Layouts:** `AppLayout.vue` (shell autenticado: sidebar en `md+`, barra inferior con botón **+** grande y redondo en mobile, barra superior con la **campanita**, `Toast` de PrimeVue). `GuestLayout.vue` para pantallas de auth.
-- **Páginas** (`resources/js/Pages`): `Dashboard`, `Charts/Index`, `Reports/Index`, `Transactions/Create`, `Settings/{Index,Accounts,Categories,Budgets,Recurring,Reminders}`, `Herramientas/{DescuentoConTope,RendimientoCuenta}`, `Importar/{Index,Revisar}`, `Admin/Users`, `Profile/Edit`, `About`, `Auth/*`.
+- **Avisos (flash → toast):** los muestra `AppLayout` a partir de `flash.success` / `flash.error`. Como cada página arma su propio `AppLayout`, se muestran **al montar** (redirect a otra página, p. ej. «Se importaron N movimientos» al volver a Inicio) y con un `watch` (misma página).
+- **Páginas** (`resources/js/Pages`): `Dashboard`, `Charts/Index`, `Reports/Index`, `Transactions/Create`, `Settings/{Index,Accounts,Categories,Budgets,Recurring,Reminders}`, `Herramientas/{DescuentoConTope,RendimientoCuenta}`, `Importar/{Index,Revisar}`, `Transactions/Search`, `Admin/Users`, `Profile/Edit`, `About`, `Auth/*`.
 - **Componentes propios:** `CategoryIcon` (ícono Tabler o imagen sobre círculo de color), `CategoryFormDialog`, `AccountFormDialog`, `NotificationBell` + `AlertItem` (swipe), `GoogleButton`.
 - **Íconos de categoría:** `tablerIcons.js` mapea claves kebab-case (ej. `shopping-cart`) a componentes Tabler; `resolveIcon()` cae a un ícono genérico si falta.
 - **Formato de moneda:** `Intl.NumberFormat('es-AR')`. La calculadora evalúa expresiones **de izquierda a derecha** (sin precedencia), como Money Manager.

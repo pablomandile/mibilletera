@@ -28,6 +28,42 @@ Administrador de gastos personales inspirado en la app **Money Manager**. Permit
 
 ---
 
+## 📥 Importar de Mercado Pago
+
+En **Ajustes → Herramientas → Importar de Mercado Pago** (`/importar`):
+
+1. **Bajá el reporte** desde Mercado Pago en CSV. Se aceptan dos:
+   - **Resumen de cuenta** (`account_statement-….csv`) — **el recomendado**: trae todas las operaciones (pagos, transferencias enviadas y recibidas, servicios, reservas, rendimientos) y el **nombre del comercio o de la persona** («Pago en tienda física Carrefour»).
+   - **Reporte de liquidaciones** (`settlement_v2-….csv`): no trae nombres y le faltan operaciones (por ejemplo, las transferencias enviadas).
+2. **Elegí la cuenta** donde se cargan (en pesos) y si querés **preguntar categorías**: tildado, la revisión muestra un selector por movimiento; sin tildar, quedan sin categoría para asignarlas después desde Inicio («N movimientos sin categoría»).
+3. **Revisá** la lista: se puede destildar lo que no va (por ejemplo, una transferencia entre cuentas propias). Lo destildado no se vuelve a ofrecer. El **dinero reservado** viene destildado, porque sigue siendo tuyo.
+4. **Importá**: vuelve a Inicio en el mes importado.
+
+Cómo se comporta:
+
+- **Nunca repite un movimiento**: cada operación se registra por su número. Se puede importar a mitad de mes y después el mes completo (solo agrega lo nuevo), o mezclar los dos tipos de reporte, que comparten el número de operación.
+- **Nota** del movimiento: «nombre · concepto · op. número» («Carrefour · Pago en tienda física · op. 189252074855»). Con el número se encuentra la operación en la app de Mercado Pago.
+- **Recuerda la categoría de cada comercio**: si a «Carrefour» le asignás «Supermercado» (al importar o después, editando el movimiento), la próxima importación lo trae con esa categoría.
+- Si algo ya importado **sin nombre** (desde el reporte de liquidaciones) llega después con nombre, se completa.
+- El archivo se lee en memoria y se descarta. Necesita conexión.
+
+Reglas completas en [BUSINESS_RULES.md §13](BUSINESS_RULES.md).
+
+---
+
+## 🔎 Búsqueda
+
+La lupa de la barra superior (en mobile) o «Buscar» en la barra lateral (en escritorio) abre la pantalla de búsqueda (`/transactions/search`), que encuentra **ingresos y gastos de cualquier fecha**:
+
+- **Texto**: lo que aparece en la nota (por ejemplo, el nombre de un comercio importado).
+- **Opciones avanzadas**: **mes** (desde el de tu primer movimiento hasta el actual) y **categoría**, incluida **«Sin categoría»** para encontrar lo importado que falta asignar.
+
+Los filtros se combinan, y con uno solo alcanza (por ejemplo, todo «Supermercado» de octubre sin escribir nada). Arriba de los resultados se ven la cantidad y los **totales de gastos e ingresos** de lo encontrado, en la moneda base. Se listan los 200 más recientes. Desde cada resultado se abre el detalle para editarlo o borrarlo.
+
+Reglas en [BUSINESS_RULES.md §14](BUSINESS_RULES.md).
+
+---
+
 ## 🧰 Stack
 
 | Capa | Tecnología |
@@ -112,7 +148,7 @@ MAIL_FROM_ADDRESS="tu-casilla"
 ```bash
 php artisan test
 ```
-Suite de feature tests que cubre: sembrado de datos por usuario, carga de gastos/ingresos, transferencias, conversión multi-moneda, presupuestos, informes, recurrentes (con catch-up), recordatorios, notificaciones, roles y ajustes.
+Suite de feature tests que cubre: sembrado de datos por usuario, carga de gastos/ingresos, transferencias, conversión multi-moneda, presupuestos, informes, recurrentes (con catch-up), recordatorios, notificaciones, roles, ajustes, importación de Mercado Pago (los dos formatos, sin repetir, categorías recordadas) y búsqueda con filtros.
 
 ---
 
@@ -129,7 +165,7 @@ En producción, un cron debe ejecutar `php artisan schedule:run` cada minuto.
 
 ## 📌 Estado y pendientes
 
-**Completo:** auth + roles, carga con calculadora, cuentas multi-moneda, transferencias, gráficos, informes, presupuestos, recurrentes, recordatorios + notificaciones, ajustes, responsive + PWA.
+**Completo:** auth + roles, carga con calculadora, cuentas multi-moneda, transferencias, gráficos, informes, presupuestos, recurrentes, recordatorios + notificaciones, ajustes, importación de Mercado Pago, búsqueda con filtros por mes y categoría, responsive + PWA.
 
 **Pendiente (opcional):**
 - Configurar credenciales reales de Google OAuth y SMTP.
